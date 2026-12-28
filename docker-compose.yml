@@ -1,0 +1,13 @@
+services:
+  mynu:
+    image: ghcr.io/kyxie/mynu:latest
+    ports:
+      - '${MYNU_BIND:-127.0.0.1}:${MYNU_PORT:-3080}:8080'
+    restart: unless-stopped
+    mem_limit: 256m
+    volumes:
+      - data:/data
+      - ${MYNU_PHOTOS:-./photos}:/photos
+
+volumes:
+  data:

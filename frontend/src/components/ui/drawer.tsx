@@ -1,0 +1,29 @@
+import type { ComponentProps } from 'react'
+import { Drawer as DrawerPrimitive } from 'vaul'
+import { cn } from '@/lib/utils'
+
+export const Drawer = DrawerPrimitive.Root
+export const DrawerTitle = DrawerPrimitive.Title
+export function DrawerContent({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof DrawerPrimitive.Content>) {
+  return (
+    <DrawerPrimitive.Portal>
+      <DrawerPrimitive.Overlay className="fixed inset-0 z-40 bg-black/60" />
+      <DrawerPrimitive.Content
+        data-slot="drawer-content"
+        aria-describedby={undefined}
+        className={cn(
+          'sheet fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[90dvh] max-w-lg flex-col rounded-t-[26px] bg-background outline-none',
+          className,
+        )}
+        {...props}
+      >
+        <div aria-hidden className="mx-auto my-3 h-[5px] w-9 shrink-0 rounded-full bg-[#7b736f]" />
+        <div className="overflow-y-auto overscroll-contain px-5">{children}</div>
+      </DrawerPrimitive.Content>
+    </DrawerPrimitive.Portal>
+  )
+}

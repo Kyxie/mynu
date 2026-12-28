@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+node_modules/
+frontend/dist/
+backend/static/*
+!backend/static/placeholder
+.husky/_/
+*.log
+.DS_Store
+/photos/

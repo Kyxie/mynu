@@ -1,0 +1,25 @@
+# Mynu illustrations
+
+## Empty menu
+
+[Original transparent PNG](steaming-pot.png) · [WebP for the PWA](../../frontend/public/steaming-pot.webp)
+
+The built-in ImageGen tool used the last five supplied photo and illustration pairs as style references. Only the illustrated halves guided the rendering. The following prompt produced the pot.
+
+> Create one standalone illustration for a recipe app on a transparent square canvas. The attached diptychs are references for drawing technique ONLY. Study the lower half of each, especially the hand-drawn stacked breads, the white feathers, and the wicker basket. Transfer that exact lively charcoal, colored pencil and coarse wax crayon look to a completely different subject.
+
+> Draw one little steaming Japanese donabe on a compact square tabletop burner, seen from the front and slightly above. The plump, low, round earthenware cooking pot has two small stout loop handles, a warm ivory domed ceramic lid with a short toasted brown knob in the center, and a honey ochre and terracotta clay belly with a few natural dark speckles. Three curling wisps of steam drawn in thick creamy white crayon rise just above the lid. Below, show just enough of the warm cream square portable stove with rounded corners and a dark circular cast iron trivet to ground the pot. Keep the stove facing forward, centered under the pot, narrower than the span of the handles. Let the lid catch the light from the upper left. Warm, simple, inviting home cooking.
+
+> Confident, spontaneous, broken near-black charcoal contours with varied pressure, quick doubled pencil strokes, loose angular hatching, bold patches of golden ochre, burnt sienna, peach and ivory wax crayon rubbed across the tooth of the page. Leave small irregular flecks of cream paper showing WITHIN the colored forms and expressive bright highlights. A hand-drawn sketch with believable volume, readable at 140 pixels. No polished gradients, vector shapes, watercolor washes, 3D rendering or cartoon face.
+
+> Only the pot, its steam and stove. One centered compact silhouette filling around 88 percent of the square with a clear transparent margin on all sides, no cropping. Use real transparent alpha outside the subject and between steam strokes, with opaque creamy highlights inside the drawing. No white sticker edge, background paper rectangle, shadow on the ground, surrounding marks, decorative doodles, stars, hearts, words, lettering, numbers, signature, watermark, people, photo, double panel or UI.
+
+## Dish photo prompt
+
+Use the uploaded dish photo as the subject reference and the pot illustration above as the drawing reference. The following prompt is for future use. The app currently stores photos without calling a generation service.
+
+> Draw the food in the supplied photograph as a standalone hand-drawn illustration. Preserve its actual ingredients, portions, arrangement, serving vessel, viewing angle, dominant colors and direction of light. Keep the visible details that make this particular homemade dish recognizable. Exclude the surrounding table, people and unrelated props. Do not add ingredients, garnishes, steam or cookware absent from the photograph.
+>
+> Match the pot illustration's drawing technique. Use broken near-black charcoal contours with varied pressure, quick colored-pencil hatching and expressive blocks of coarse wax crayon. Sample the colors from the food photo. Let tiny flecks of cream paper show inside the forms. Use short opaque ivory strokes for highlights. Keep a clear silhouette and enough contrast to read as a small thumbnail on a dark background.
+>
+> Render one centered subject on a square canvas with a clear margin. Use true transparent alpha around the subject. Exclude captions, signatures, logos, handwritten words, decorative doodles, stars, hearts, sticker borders, background paper, photo panels and comparison layouts. Avoid smooth vector fills, airbrushed gradients and 3D rendering.
