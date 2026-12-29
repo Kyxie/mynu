@@ -26,7 +26,7 @@ import { avatarUrl, type AccessResult, type MenuInfo, type User } from './lib/ac
 import { RequestError, request } from './lib/api'
 import { currentAccount, signOut } from './auth/client'
 import type { UsedLoginCode } from './auth/useLoginCode'
-import { dateKey } from './lib/dates'
+import { calendarDate, dateKey } from './lib/dates'
 import { initialLocale, messages, saveLocale, type ErrorMessage, type Locale } from './lib/locale'
 import {
   initialNotifications,
@@ -242,9 +242,10 @@ function Workspace({
   const viewTransition = useRef<ViewTransition | null>(null)
   const [menu, setMenu] = useState<Menu>({ dishes: [], meals: [] })
   const [calendar, setCalendar] = useState(false)
-  const [expanded, setExpanded] = useState(true)
+  const [todayView, setTodayView] = useState(false)
   const [today, setToday] = useState(() => new Date())
   const [day, select] = useState(today)
+  const mealDay = todayView ? today : day
   const [alpha, sort] = useState(false)
   const [panel, open] = useState<Panel | null>(null)
   const [edit, setEdit] = useState<Dish>()
@@ -380,7 +381,7 @@ function Workspace({
     const now = new Date()
     if (dateKey(now) === dateKey(today)) return
     setToday(now)
-    if (!expanded || dateKey(day) === dateKey(today)) select(now)
+    if (dateKey(day) === dateKey(today)) select(now)
   })
   const refresh = useEffectEvent(() => {
     if (document.hidden) return
@@ -465,7 +466,7 @@ function Workspace({
         form.append('name', d.name)
         form.append('photo', d.blob, 'dish.jpg')
         if (slot) {
-          form.append('date', dateKey(day))
+          form.append('date', dateKey(mealDay))
           form.append('slot', slot)
         }
         setMenu(await request<Menu>(endpoint + '/dishes', 'POST', form))
@@ -478,10 +479,6 @@ function Workspace({
   const dishes = alpha
     ? menu.dishes.toSorted((a, b) => a.name.localeCompare(b.name, locale))
     : menu.dishes
-  const toggle = () => {
-    if (expanded) select(new Date())
-    setExpanded(!expanded)
-  }
   const message = error ? (
     <Alert className={panel ? undefined : 'app-alert'} variant="error">
       {t[error]}
@@ -637,23 +634,15 @@ function Workspace({
       />
       <div className="app" data-page-slide={slide}>
         <header>
-          <h1>
-            {calendar
-              ? day.toLocaleDateString(locale, {
-                  month: 'long',
-                  day: 'numeric',
-                  year: day.getFullYear() === today.getFullYear() ? undefined : 'numeric',
-                })
-              : active.name || t.myMenu}
-          </h1>
+          <h1>{calendar ? calendarDate(mealDay, locale) : active.name || t.myMenu}</h1>
           {calendar ? (
             <Button
               variant="glass"
               size="icon"
-              aria-label={expanded ? t.today : t.monthView}
-              onClick={toggle}
+              aria-label={todayView ? t.calendar : t.todayMeals}
+              onClick={() => setTodayView((previous) => !previous)}
             >
-              {expanded ? <GalleryVerticalEnd size={21} /> : <CalendarDays size={21} />}
+              {todayView ? <CalendarDays size={21} /> : <GalleryVerticalEnd size={21} />}
             </Button>
           ) : (
             <SortMenu alpha={alpha} sort={sort} locale={locale} />
@@ -683,7 +672,7 @@ function Workspace({
             {t.menuUnavailable}
           </Alert>
         )}
-        <main>
+        <main className={calendar ? 'calendar-main' : undefined}>
           {calendar ? (
             <Calendar
               locale={locale}
@@ -691,8 +680,7 @@ function Workspace({
               day={day}
               today={today}
               select={select}
-              expanded={expanded}
-              toggle={toggle}
+              todayView={todayView}
               menu={menu}
               busy={busy}
               add={(value) => {
@@ -761,10 +749,12 @@ function Workspace({
               <DishGrid
                 dishes={dishes}
                 selected={menu.meals
-                  .filter((m) => m.date === dateKey(day) && m.slot === slot)
+                  .filter((m) => m.date === dateKey(mealDay) && m.slot === slot)
                   .map((m) => m.dish)}
                 choose={(dish) =>
-                  void mutate(() => mealChange({ date: dateKey(day), slot, dish: dish.id }, 'PUT'))
+                  void mutate(() =>
+                    mealChange({ date: dateKey(mealDay), slot, dish: dish.id }, 'PUT'),
+                  )
                 }
               />
             </>

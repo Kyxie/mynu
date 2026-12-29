@@ -18,6 +18,16 @@ The built-in ImageGen tool used the last five supplied photo and illustration pa
 
 > Only the pot, its steam and stove. One centered compact silhouette filling around 88 percent of the square with a clear transparent margin on all sides, no cropping. Use real transparent alpha outside the subject and between steam strokes, with opaque creamy highlights inside the drawing. No white sticker edge, background paper rectangle, shadow on the ground, surrounding marks, decorative doodles, stars, hearts, words, lettering, numbers, signature, watermark, people, photo, double panel or UI.
 
+## Today's empty meals
+
+[Transparent WebP for the PWA](../../frontend/public/empty-bowl.webp)
+
+The built-in ImageGen tool drew the bowl with the steaming pot as its sole style reference.
+
+> Draw one small, deep hand-thrown Japanese everyday rice bowl with a visibly empty ivory glazed interior, a short terracotta foot, and an ochre and burnt sienna exterior. View it slightly from above and directly in front, with a subtly uneven oval rim and a gently rounded body. Match the donabe's coarse wax crayon drag on paper tooth, thick pressure-varied charcoal contours, doubled loose contour segments, quick diagonal colored-pencil hatching, ivory wax highlights, and bold patches of burnt orange, golden ochre, and warm cream.
+>
+> Center the bowl on a transparent square canvas and keep the cream inside the bowl opaque. No stove, lid, handles, steam, food, face, decoration, lettering, shadow, sticker edge, polished gradient, watercolor, paper background, or app UI.
+
 ## Default avatar
 
 [Transparent WebP for the PWA](../../frontend/public/smiling-plate.webp)

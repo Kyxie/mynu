@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dateKey, monthGrid, moveMonth } from '../src/lib/dates.ts'
+import { calendarDate, dateKey, monthGrid, moveMonth } from '../src/lib/dates.ts'
 
 test('December 2026 includes Mondays first and the next January', () => {
   const days = monthGrid(new Date(2026, 11, 27)).map(dateKey)
@@ -21,4 +21,9 @@ test('month movement clamps leap days and crosses years', () => {
 test('date keys follow the local day, including near midnight', () => {
   assert.equal(dateKey(new Date(2026, 2, 8, 23, 59)), '2026-03-08')
   assert.equal(dateKey(new Date(2026, 2, 8, 0, 1)), '2026-03-08')
+})
+test('calendar headings always include the year and use short English months', () => {
+  const day = new Date(2026, 8, 3)
+  assert.equal(calendarDate(day, 'en'), 'Sep 03, 2026')
+  assert.equal(calendarDate(day, 'zh-CN'), '2026年09月03日')
 })

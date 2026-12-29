@@ -1,6 +1,22 @@
+import type { Locale } from './locale'
+
 export function dateKey(day: Date) {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
+}
+
+const englishCalendarDate = new Intl.DateTimeFormat('en-US', {
+  year: 'numeric',
+  month: 'short',
+  day: '2-digit',
+})
+
+export function calendarDate(day: Date, locale: Locale) {
+  if (locale === 'zh-CN') {
+    const [year, month, date] = dateKey(day).split('-')
+    return `${year}年${month}月${date}日`
+  }
+  return englishCalendarDate.format(day)
 }
 
 export type WeekStart = 0 | 1
