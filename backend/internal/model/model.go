@@ -40,9 +40,10 @@ type MenuInfo struct {
 }
 
 type Member struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Owner bool   `json:"owner"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Owner   bool   `json:"owner"`
+	Pending bool   `json:"pending,omitempty"`
 }
 
 type Invitation struct {

@@ -10,7 +10,9 @@ The Go package in `backend/auth` implements email-code sign-in, code resend and 
 4. Pass the request, email, and code to `VerifyCode`. Map `auth.ErrInvalidCode` to a validation error. On success, write the returned cookie and send the account and `resendAfterSeconds` to the client. Use `CurrentAccount` for protected requests. On sign-out, call `RevokeSession` and write `ExpiredCookie`.
 5. For registration, verify control of the email through the application's enrollment flow. Inside that transaction, call `auth.Register` with the verified email and display name, provision application data, and consume the invitation or verification proof before committing. Registration creates a regular account. The user then signs in with an email code.
 
-Mynu's enrollment flow lives in `backend/internal/service/invitations.go`. It checks the invitation's expiry, email, and permission to register. The same transaction creates the default menu, applies any shared-menu membership, and consumes the invitation.
+Mynu's enrollment flow lives in `backend/internal/service/invitations.go`. It checks the invitation's expiry, email, and permission to register. The same transaction applies any shared-menu membership and consumes the invitation. Users create their own menus after signing in.
+
+Mynu also lists and revokes pending registration invitations in that service. Administrators can revoke every active registration link for an email before registration. The app owns these rules because registration links can also grant menu membership.
 
 ## Wiring the React client
 

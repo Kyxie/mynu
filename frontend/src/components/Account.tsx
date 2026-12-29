@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useState, type FormEvent } from 'react'
 import { Button } from './ui/button'
 import { accountError, type AccessLink, type AccessResult, type User } from '@/lib/account'
 import { messages, type Locale } from '@/lib/locale'
@@ -32,6 +32,7 @@ export function Account({
   const [busy, setBusy] = useState(false)
   const [email, setEmail] = useState(registeredEmail)
   const login = !token || (link && !link.newUser && !signedIn)
+  const autoJoin = signedIn && link?.kind === 'menu' && !link.newUser
   const loginEmail = link?.email ?? email
   const {
     codeInput,
@@ -44,18 +45,26 @@ export function Account({
     send,
   } = useLoginCode(loginEmail, login ? usedCode : undefined)
 
+  const finishJoin = useEffectEvent(complete)
   useEffect(() => {
     if (!token) return
     const controller = new AbortController()
     previewInvitation<AccessLink>(token, controller.signal)
-      .then(setLink)
+      .then(async (result) => {
+        if (controller.signal.aborted) return
+        setLink(result)
+        if (signedIn && result.kind === 'menu' && !result.newUser) {
+          const joined = await acceptInvitation<AccessResult>(token, '', controller.signal)
+          if (!controller.signal.aborted) await finishJoin(joined)
+        }
+      })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         setError(accountError(error, locale))
         setDifferentAccount(error instanceof RequestError && error.status === 409)
       })
     return () => controller.abort()
-  }, [locale, token])
+  }, [locale, signedIn, token])
 
   async function sendCode(resend = false) {
     setBusy(true)
@@ -104,7 +113,7 @@ export function Account({
         ? t.createAndJoin
         : t.createAccount
       : link?.kind === 'menu'
-        ? t.joinMenu
+        ? t.join
         : t.createAccount
   const title = login ? t.login : link?.kind === 'menu' ? t.joinSharedMenu : action
 
@@ -113,7 +122,7 @@ export function Account({
       <img src="/smiling-plate.webp" width="70" height="70" alt="" />
       <h1>{title}</h1>
       {link?.kind === 'menu' && <p className="access-menu-name">{link.menuName || t.myMenu}</p>}
-      {(!token || link) && (
+      {(!token || (link && (!autoJoin || error))) && (
         <form id="account-form" className="account-form" onSubmit={(event) => void submit(event)}>
           <label>
             {t.email}
@@ -160,7 +169,7 @@ export function Account({
           )}
         </form>
       )}
-      {token && !link && !error && <p role="status">{t.working}</p>}
+      {token && (!link || autoJoin) && !error && <p role="status">{t.working}</p>}
       {!token && registeredEmail && !sent && !error && <p role="status">{t.accountCreated}</p>}
       {needsNewCode && !error && <p role="status">{t.loginCodeUsed}</p>}
       {sent && !error && <p role="status">{t.checkEmail}</p>}

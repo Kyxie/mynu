@@ -22,6 +22,6 @@ export function previewInvitation<Invitation>(token: string, signal?: AbortSigna
   return request<Invitation>('access/preview', 'POST', { token }, signal)
 }
 
-export function acceptInvitation<Result>(token: string, name: string) {
-  return request<Result>('access/accept', 'POST', { token, name })
+export function acceptInvitation<Result>(token: string, name: string, signal?: AbortSignal) {
+  return request<Result>('access/accept', 'POST', { token, name }, signal)
 }

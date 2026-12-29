@@ -47,6 +47,23 @@ func (s *controller) pendingMenus(w http.ResponseWriter, _ *http.Request, u mode
 	writeResult(w, menus, err)
 }
 
+func (s *controller) pendingRegistrations(w http.ResponseWriter, _ *http.Request, u model.User) {
+	emails, err := s.app.PendingRegistrations(u)
+	writeResult(w, emails, err)
+}
+
+func (s *controller) revokeRegistration(w http.ResponseWriter, r *http.Request, u model.User) {
+	if !u.Admin {
+		writeError(w, service.ErrAdminRequired)
+		return
+	}
+	var input struct{ Email string }
+	if !readJSON(w, r, &input) {
+		return
+	}
+	writeNoContent(w, s.app.RevokeRegistration(u, input.Email))
+}
+
 func (s *controller) acceptMenu(w http.ResponseWriter, r *http.Request, u model.User) {
 	writeNoContent(w, s.app.AcceptMenu(r.PathValue("menu"), u))
 }

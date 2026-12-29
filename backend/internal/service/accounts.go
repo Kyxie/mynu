@@ -32,18 +32,14 @@ func (s *Service) InitializeAdmin(email, dataDir string) error {
 	if err != nil {
 		return err
 	}
-	menu, err := createMenu(tx.Queries, admin.ID, "")
-	if err != nil {
-		return err
-	}
-	if err := importMenu(tx, dataDir, menu.ID); err != nil {
+	if err := importMenu(tx, dataDir, admin.ID); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
 // The first administrator owns the former single menu.
-func importMenu(tx db.Tx, dataDir, menuID string) error {
+func importMenu(tx db.Tx, dataDir, owner string) error {
 	raw, err := os.ReadFile(filepath.Join(dataDir, "menu.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -55,12 +51,16 @@ func importMenu(tx db.Tx, dataDir, menuID string) error {
 	if err := json.Unmarshal(raw, &old); err != nil {
 		return err
 	}
+	menu, err := createMenu(tx.Queries, owner, "")
+	if err != nil {
+		return err
+	}
 	for i := len(old.Dishes) - 1; i >= 0; i-- {
 		d := old.Dishes[i]
 		if !validID(d.ID) {
 			return errors.New("invalid legacy dish ID")
 		}
-		if err := tx.InsertDish(menuID, d.ID, d.Name); err != nil {
+		if err := tx.InsertDish(menu.ID, d.ID, d.Name); err != nil {
 			return err
 		}
 	}
@@ -68,7 +68,7 @@ func importMenu(tx db.Tx, dataDir, menuID string) error {
 		if !meal.Valid() {
 			return errors.New("invalid legacy meal")
 		}
-		if err := tx.AddMeal(menuID, meal); err != nil {
+		if err := tx.AddMeal(menu.ID, meal); err != nil {
 			return err
 		}
 	}
@@ -78,6 +78,13 @@ func importMenu(tx db.Tx, dataDir, menuID string) error {
 func (s *Service) Account(account auth.Account) (model.User, error) {
 	avatar, err := s.db.Avatar(account.ID)
 	return model.User{Account: account, Avatar: avatar}, err
+}
+
+func (s *Service) Accounts(u model.User) ([]auth.Account, error) {
+	if !u.Admin {
+		return nil, ErrAdminRequired
+	}
+	return s.db.Accounts()
 }
 
 func (s *Service) UpdateAccount(u model.User, name *string, photo []byte) (model.User, error) {

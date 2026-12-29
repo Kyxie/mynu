@@ -12,6 +12,11 @@ func (s *controller) account(w http.ResponseWriter, _ *http.Request, u model.Use
 	writeJSON(w, u)
 }
 
+func (s *controller) accounts(w http.ResponseWriter, _ *http.Request, u model.User) {
+	accounts, err := s.app.Accounts(u)
+	writeResult(w, accounts, err)
+}
+
 func (s *controller) updateAccount(w http.ResponseWriter, r *http.Request, u model.User) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	if err := r.ParseMultipartForm(1 << 20); err != nil {

@@ -18,7 +18,9 @@ import { PhotoPicker, PhotoReview, DishEditor, EmptyMenu, type Draft } from './c
 import { Settings } from './components/Settings'
 import { Account } from './components/Account'
 import { AccountSettings } from './components/AccountSettings'
-import { JoinMenu, ManageMenu } from './components/ManageMenu'
+import { AdminSettings } from './components/AdminSettings'
+import { AdminUsers } from './components/AdminUsers'
+import { ManageMenu } from './components/ManageMenu'
 import { avatarUrl, type AccessResult, type MenuInfo, type User } from './lib/account'
 import { RequestError, request } from './lib/api'
 import { currentAccount, signOut } from './auth/client'
@@ -40,19 +42,22 @@ type SettingsPage =
   | '#settings/notifications'
   | '#settings/personalization'
   | '#settings/manage'
-  | '#settings/join'
+  | '#settings/admin'
+  | '#settings/admin/users'
 type PageSlide = 'forward' | 'back'
 
-function settingsPage() {
+function settingsPage(admin: boolean) {
   const hash = window.location.hash
   if (hash === '#settings/language') return '#settings/personalization'
+  if (hash === '#settings/join') return '#settings/manage'
+  if (hash === '#settings/admin' || hash === '#settings/admin/users')
+    return admin ? hash : '#settings'
   if (
     hash === '#settings' ||
     hash === '#settings/account' ||
     hash === '#settings/notifications' ||
     hash === '#settings/personalization' ||
-    hash === '#settings/manage' ||
-    hash === '#settings/join'
+    hash === '#settings/manage'
   ) {
     return hash
   }
@@ -152,7 +157,7 @@ function SortMenu({
         </Button>
       </Dropdown.Trigger>
       <Dropdown.Portal>
-        <Dropdown.Content align="end" sideOffset={8} className="sort glass">
+        <Dropdown.Content align="end" sideOffset={8} className="action-menu glass">
           {[false, true].map((value) => (
             <Dropdown.Item key={String(value)} onSelect={() => sort(value)}>
               {value ? <ArrowDownAZ size={18} /> : <Clock3 size={18} />}
@@ -211,11 +216,11 @@ function Workspace({
   expired,
 }: {
   user: User
-  active: MenuInfo
+  active?: MenuInfo
   menus: MenuInfo[]
   selectMenu: (id: string) => void
   updateMenu: (menu: MenuInfo) => void
-  removeMenu: (id: string, replacement: MenuInfo | null) => void
+  removeMenu: (id: string) => void
   createMenu: (menu: MenuInfo) => void
   joinMenu: (id: string) => Promise<void>
   updateUser: (user: User) => void
@@ -227,11 +232,11 @@ function Workspace({
   const [weekStart, setWeekStart] = useState(initialWeekStart)
   const [notificationsEnabled, setNotificationsEnabled] = useState(initialNotifications)
   const t = messages[locale]
-  const endpoint = 'menus/' + active.id
+  const endpoint = active && 'menus/' + active.id
   const [{ page: settings, slide }, setSettings] = useState<{
     page: SettingsPage | null
     slide?: PageSlide
-  }>(() => ({ page: settingsPage() }))
+  }>(() => ({ page: settingsPage(user.admin) }))
   const settingsTarget = useRef(settings)
   const viewTransition = useRef<ViewTransition | null>(null)
   const [menu, setMenu] = useState<Menu>({ dishes: [], meals: [] })
@@ -307,10 +312,10 @@ function Workspace({
   }, [])
 
   useEffect(() => {
-    const sync = () => navigateSettings(settingsPage())
+    const sync = () => navigateSettings(settingsPage(user.admin))
     window.addEventListener('popstate', sync)
     return () => window.removeEventListener('popstate', sync)
-  }, [navigateSettings])
+  }, [navigateSettings, user.admin])
 
   useLayoutEffect(() => {
     if (settings === null && menuScroll.current !== null) {
@@ -321,7 +326,7 @@ function Workspace({
   }, [settings])
 
   function openSettings(page: SettingsPage) {
-    if (settingsPage() === page) return
+    if (settingsPage(user.admin) === page) return
     if (!settings) menuScroll.current = window.scrollY
     window.history.pushState({ mynuSettings: true }, '', page)
     navigateSettings(page)
@@ -331,7 +336,12 @@ function Workspace({
     if (window.history.state?.mynuSettings) {
       window.history.back()
     } else {
-      const page = settings && settings !== '#settings' ? '#settings' : null
+      const page =
+        settings === '#settings/admin/users'
+          ? '#settings/admin'
+          : settings && settings !== '#settings'
+            ? '#settings'
+            : null
       window.history.replaceState(
         null,
         '',
@@ -342,6 +352,7 @@ function Workspace({
   }
 
   const load = useCallback(() => {
+    if (!endpoint) return
     loading.current?.abort()
     const controller = new AbortController()
     loading.current = controller
@@ -440,11 +451,13 @@ function Workspace({
   }
 
   async function mealChange({ date, slot, dish }: Meal, method: 'DELETE' | 'PUT') {
+    if (!endpoint) return
     const data = await request<Menu>(`${endpoint}/meals/${date}/${slot}/${dish}`, method)
     setMenu(data)
   }
 
   function savePhotos() {
+    if (!endpoint) return
     void mutate(async () => {
       for (const [i, d] of drafts.entries()) {
         const form = new FormData()
@@ -475,25 +488,23 @@ function Workspace({
   ) : null
 
   if (settings) {
+    const titles: Partial<Record<SettingsPage, string>> = {
+      '#settings/account': t.account,
+      '#settings/manage': t.manageMenu,
+      '#settings/admin': t.admin,
+      '#settings/admin/users': t.users,
+    }
     return (
       <Settings
         key={settings}
         locale={locale}
         dishCount={menu.dishes.length}
         menuCount={menus.length}
-        menuName={active.name}
+        menuName={active?.name || (active ? t.myMenu : undefined)}
         user={user}
         openAccount={() => openSettings('#settings/account')}
-        joinSharedMenu={() => openSettings('#settings/join')}
-        subpage={
-          settings === '#settings/account'
-            ? t.account
-            : settings === '#settings/manage'
-              ? t.manageMenu
-              : settings === '#settings/join'
-                ? t.joinSharedMenu
-                : undefined
-        }
+        openAdmin={() => openSettings('#settings/admin')}
+        subpage={titles[settings]}
         slide={slide}
         notifications={
           settings === '#settings/notifications'
@@ -549,10 +560,47 @@ function Workspace({
             update={updateMenu}
             remove={removeMenu}
             create={createMenu}
+            join={joinMenu}
           />
         )}
-        {settings === '#settings/join' && <JoinMenu locale={locale} join={joinMenu} />}
+        {settings === '#settings/admin' && user.admin && (
+          <AdminSettings locale={locale} openUsers={() => openSettings('#settings/admin/users')} />
+        )}
+        {settings === '#settings/admin/users' && user.admin && (
+          <AdminUsers locale={locale} expired={expired} />
+        )}
       </Settings>
+    )
+  }
+
+  if (!active) {
+    return (
+      <div className="app">
+        <header>
+          <h1>{t.myMenus}</h1>
+          <Button
+            ref={avatar}
+            className="avatar"
+            variant="ghost"
+            size="icon"
+            aria-label={t.settings}
+            onClick={() => openSettings('#settings')}
+          >
+            <img className="settings-avatar" src={avatarUrl(user)} width="40" height="40" alt="" />
+          </Button>
+        </header>
+        <main className="no-menu-home">
+          <ManageMenu
+            locale={locale}
+            menus={menus}
+            select={selectMenu}
+            update={updateMenu}
+            remove={removeMenu}
+            create={createMenu}
+            join={joinMenu}
+          />
+        </main>
+      </div>
     )
   }
 
@@ -747,7 +795,7 @@ export function App() {
   const [token, setToken] = useState(accessToken)
   const [registration, setRegistration] = useState<AccessResult>()
   const [usedCode, setUsedCode] = useState<UsedLoginCode>()
-  const [session, setSession] = useState<{ user: User; menus: MenuInfo[] } | null>()
+  const [session, setSession] = useState<{ user: User; menus?: MenuInfo[] } | null>()
   const [activeId, setActiveId] = useState<string>()
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -799,7 +847,7 @@ export function App() {
     if (resendAt !== undefined) setUsedCode({ email: user.email, resendAt })
     setActiveId(menuId ?? (registration?.user.id === user.id ? registration.menuId : undefined))
     setRegistration(undefined)
-    setSession({ user, menus: [] })
+    setSession({ user })
     setError(false)
     setRetry((value) => value + 1)
     if (!token || resendAt === undefined) closeAccess()
@@ -812,7 +860,7 @@ export function App() {
     setError(false)
   }, [])
 
-  if (token !== undefined || session === null) {
+  if (session !== undefined && (token !== undefined || session === null)) {
     return (
       <Account
         key={token ? `${token}:${session?.user.id ?? ''}` : 'sign-in'}
@@ -833,8 +881,7 @@ export function App() {
     )
   }
 
-  const active = session?.menus.find((menu) => menu.id === activeId) ?? session?.menus[0]
-  if (!session || !active) {
+  if (!session?.menus) {
     return (
       <main className="account-screen">
         <img src="/smiling-plate.webp" width="70" height="70" alt="" />
@@ -854,13 +901,15 @@ export function App() {
     )
   }
 
+  const active = session.menus.find((menu) => menu.id === activeId) ?? session.menus[0]
+
   function updateMenus(update: (menus: MenuInfo[]) => MenuInfo[]) {
-    setSession((state) => state && { ...state, menus: update(state.menus) })
+    setSession((state) => (state?.menus ? { ...state, menus: update(state.menus) } : state))
   }
 
   return (
     <Workspace
-      key={session.user.id + ':' + active.id}
+      key={session.user.id + ':' + (active?.id ?? '')}
       user={session.user}
       active={active}
       menus={session.menus}
@@ -868,14 +917,12 @@ export function App() {
       updateMenu={(menu) =>
         updateMenus((menus) => menus.map((item) => (item.id === menu.id ? menu : item)))
       }
-      removeMenu={(id, replacement) => {
-        updateMenus((menus) => {
-          const remaining = menus.filter((menu) => menu.id !== id)
-          return replacement ? [replacement, ...remaining] : remaining
-        })
-        setActiveId(replacement?.id)
+      removeMenu={(id) => {
+        updateMenus((menus) => menus.filter((menu) => menu.id !== id))
+        setActiveId(undefined)
       }}
       createMenu={(menu) => {
+        if (!active) resetLocation()
         updateMenus((menus) => [...menus, menu])
         setActiveId(menu.id)
       }}
@@ -883,7 +930,7 @@ export function App() {
         await request('invitations/' + id + '/accept', 'POST')
         resetLocation()
         setActiveId(id)
-        updateMenus(() => [])
+        setSession((state) => state && { user: state.user })
         setError(false)
         setRetry((value) => value + 1)
       }}

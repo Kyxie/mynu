@@ -12,6 +12,24 @@ import (
 
 const invitationLifetime = 7 * 24 * time.Hour
 
+func (s *Service) PendingRegistrations(u model.User) ([]string, error) {
+	if !u.Admin {
+		return nil, ErrAdminRequired
+	}
+	return s.db.PendingRegistrations(time.Now().Unix())
+}
+
+func (s *Service) RevokeRegistration(u model.User, address string) error {
+	if !u.Admin {
+		return ErrAdminRequired
+	}
+	email := auth.NormalizeEmail(address)
+	if email == "" {
+		return ErrInvalidEmail
+	}
+	return s.db.RevokeRegistration(email, time.Now().Unix())
+}
+
 func (s *Service) Invite(u model.User, menuID, address string) error {
 	if menuID == "" && !u.Admin {
 		return ErrAdminRequired
@@ -74,14 +92,13 @@ func (s *Service) Invite(u model.User, menuID, address string) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	if link.CanCreate {
-		message.URL = s.origin + "/#access/" + token
+	message.URL = s.origin + "/#access/" + token
+	if link.MenuID == nil {
 		message.Action = "Create account"
-		if link.MenuID != nil {
-			message.Action = "Create account and join"
-		}
+	} else if exists {
+		message.Action = "Join"
 	} else {
-		message.Intro += " After you log in, open Settings → Join a shared menu to accept."
+		message.Action = "Create account and join"
 	}
 	if err := s.sendEmail(email, message); err != nil {
 		s.db.DeleteInvitation(auth.HashToken(token))
@@ -111,7 +128,8 @@ func authorizedInvitation(q db.Queries, current model.User, token string) (model
 	if len(token) != 64 {
 		return model.Invitation{}, ErrInvalidLink
 	}
-	link, err := q.Invitation(auth.HashToken(token), time.Now().Unix())
+	now := time.Now().Unix()
+	link, err := q.Invitation(auth.HashToken(token), now)
 	if errors.Is(err, sql.ErrNoRows) {
 		return link, ErrInvalidLink
 	}
@@ -122,7 +140,13 @@ func authorizedInvitation(q db.Queries, current model.User, token string) (model
 		return link, ErrDifferentAccount
 	}
 	if link.NewUser && !link.CanCreate {
-		return link, ErrInvitationRequired
+		approved, err := q.RegistrationAllowed(link.Email, now)
+		if err != nil {
+			return link, err
+		}
+		if !approved {
+			return link, ErrInvitationRequired
+		}
 	}
 	return link, nil
 }
@@ -151,9 +175,6 @@ func (s *Service) AcceptInvitation(current model.User, token, name string) (mode
 			return model.AccessResult{}, ErrInvalidName
 		}
 		if err != nil {
-			return model.AccessResult{}, err
-		}
-		if _, err := createMenu(tx.Queries, u.ID, ""); err != nil {
 			return model.AccessResult{}, err
 		}
 	}

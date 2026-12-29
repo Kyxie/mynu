@@ -3,7 +3,7 @@ import { messages, type Locale } from './locale'
 
 export type User = { id: string; email: string; name: string; admin: boolean; avatar?: string }
 export type MenuInfo = { id: string; name: string; owner: boolean }
-export type Member = { id: string; name: string; owner: boolean }
+export type Member = { id: string; name: string; owner: boolean; pending?: boolean }
 export type MenuInvite = { id: string; name: string; owner: string }
 export type AccessLink = {
   email: string

@@ -1,11 +1,25 @@
 package db
 
-import "database/sql"
+import (
+	"database/sql"
+
+	"github.com/kyxie/mynu/auth"
+)
 
 func (q Queries) AdminEmail() (string, error) {
 	var email string
 	err := q.conn.QueryRow("SELECT email FROM users WHERE admin = 1").Scan(&email)
 	return email, err
+}
+
+func (q Queries) Accounts() ([]auth.Account, error) {
+	rows, err := q.conn.Query("SELECT id, email, name, admin FROM users ORDER BY admin DESC, name COLLATE NOCASE, email")
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, func(r *sql.Rows, account *auth.Account) error {
+		return r.Scan(&account.ID, &account.Email, &account.Name, &account.Admin)
+	})
 }
 
 func (q Queries) Avatar(userID string) (string, error) {

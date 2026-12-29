@@ -31,6 +31,11 @@ type menuInfo struct {
 	Owner    bool
 }
 
+type menuMember struct {
+	ID, Name string
+	Pending  bool
+}
+
 type user struct {
 	ID, Email, Name string
 	Admin           bool
@@ -80,7 +85,7 @@ func TestMenu(t *testing.T) {
 	s, config, deliver := testStore(t, dataDir, photoDir)
 	handler := s.Handler()
 	admin := login(t, handler, deliver, adminEmail)
-	prefix := "/api/menus/" + defaultMenu(t, handler, admin)
+	prefix := "/api/menus/" + createTestMenu(t, handler, admin, "My menu")
 
 	send := func(req *http.Request, status int) []byte {
 		t.Helper()

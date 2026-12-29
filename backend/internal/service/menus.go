@@ -3,6 +3,7 @@ package service
 import (
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/kyxie/mynu/internal/db"
 	"github.com/kyxie/mynu/internal/model"
@@ -54,53 +55,47 @@ func (s *Service) Members(id, userID string) ([]model.Member, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.MenuAccess(id, userID); err != nil {
+	owner, err := tx.MenuAccess(id, userID)
+	if err != nil {
 		return nil, menuError(err)
 	}
-	return tx.Members(id)
+	members, err := tx.Members(id)
+	if err != nil || !owner {
+		return members, err
+	}
+	pending, err := tx.PendingMembers(id, time.Now().Unix())
+	return append(members, pending...), err
 }
 
 func (s *Service) RemoveMember(id, owner, member string) error {
 	return s.db.RemoveMember(id, owner, member)
 }
 
-func (s *Service) DeleteMenu(id, owner string) (*model.MenuInfo, error) {
+func (s *Service) DeleteMenu(id, owner string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer tx.Rollback()
 	if _, err := tx.OwnedMenuName(id, owner); err != nil {
-		return nil, menuError(err)
-	}
-	count, err := tx.OwnedMenuCount(owner)
-	if err != nil {
-		return nil, err
+		return menuError(err)
 	}
 	photos, err := tx.DishPhotos(id)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := tx.DeleteMenu(id); err != nil {
-		return nil, err
-	}
-	var replacement *model.MenuInfo
-	if count == 1 {
-		menu, err := createMenu(tx.Queries, owner, "")
-		if err != nil {
-			return nil, err
-		}
-		replacement = &menu
+		return err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return err
 	}
 	for _, id := range photos {
 		s.removePhoto(id)
 	}
-	return replacement, nil
+	return nil
 }
 
 func (s *Service) Menu(id, userID string) (model.Menu, error) {

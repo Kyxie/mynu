@@ -31,8 +31,7 @@ func (s *controller) renameMenu(w http.ResponseWriter, r *http.Request, u model.
 }
 
 func (s *controller) deleteMenu(w http.ResponseWriter, r *http.Request, u model.User) {
-	replacement, err := s.app.DeleteMenu(r.PathValue("menu"), u.ID)
-	writeResult(w, replacement, err)
+	writeResult(w, nil, s.app.DeleteMenu(r.PathValue("menu"), u.ID))
 }
 
 func (s *controller) menuMembers(w http.ResponseWriter, r *http.Request, u model.User) {

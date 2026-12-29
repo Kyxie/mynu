@@ -7,13 +7,12 @@ import {
   ChevronLeft,
   ChevronRight,
   FileDown,
-  Link2,
+  Shield,
   SunMoon,
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from './ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
-import { SiteInvitation } from './ManageMenu'
 import { avatarUrl, type User } from '@/lib/account'
 import type { WeekStart } from '@/lib/dates'
 import { languages, messages, type Locale } from '@/lib/locale'
@@ -239,7 +238,7 @@ export function Settings({
   subpage,
   children,
   openAccount,
-  joinSharedMenu,
+  openAdmin,
   notifications,
   personalization,
   openNotifications,
@@ -250,12 +249,12 @@ export function Settings({
   locale: Locale
   dishCount: number
   menuCount: number
-  menuName: string
+  menuName?: string
   user: User
   subpage?: string
   children?: ReactNode
   openAccount: () => void
-  joinSharedMenu: () => void
+  openAdmin: () => void
   slide?: 'forward' | 'back'
   notifications?: NotificationsProps
   personalization?: PersonalizationProps
@@ -312,13 +311,7 @@ export function Settings({
             <ChevronRight size={18} className="settings-profile-indicator" aria-hidden />
           </button>
           <div className="settings-group">
-            <Row
-              icon={BookOpen}
-              label={t.manageMenu}
-              value={menuName || t.myMenu}
-              action={manageMenu}
-            />
-            <Row icon={Link2} label={t.joinSharedMenu} action={joinSharedMenu} />
+            <Row icon={BookOpen} label={t.manageMenu} value={menuName} action={manageMenu} />
             <Row icon={ChartBar} label={t.summary} />
           </div>
           <div className="settings-group">
@@ -328,7 +321,11 @@ export function Settings({
           <div className="settings-group">
             <Row icon={FileDown} label={t.backupRestore} />
           </div>
-          {user.admin && <SiteInvitation locale={locale} />}
+          {user.admin && (
+            <div className="settings-group">
+              <Row icon={Shield} label={t.admin} action={openAdmin} />
+            </div>
+          )}
         </>
       )}
     </main>

@@ -87,7 +87,7 @@ func mailedToken(t *testing.T, deliver <-chan sentMail, email string) string {
 			t.Fatal("email sent to the wrong recipient")
 		}
 		token := regexp.MustCompile(`https://menu\.example\.test/#access/([0-9a-f]{64})`).FindStringSubmatch(message.Text)
-		if token == nil || !strings.Contains(message.HTML, `href="`+token[0]+`"`) || !strings.Contains(message.HTML, "Create account") {
+		if token == nil || !strings.Contains(message.HTML, `href="`+token[0]+`"`) {
 			t.Fatal("missing email link")
 		}
 		return token[1]
@@ -135,19 +135,6 @@ func login(t *testing.T, h http.Handler, deliver <-chan sentMail, email string) 
 	call(t, h, "POST", "/api/sign-in", map[string]string{"email": email}, nil, 202)
 	code := mailedCode(t, deliver, email)
 	return sessionCookie(t, call(t, h, "POST", "/api/sign-in/verify", map[string]string{"email": email, "code": code}, nil, 200))
-}
-
-func expectMenuEmail(t *testing.T, deliver <-chan sentMail, email string) {
-	t.Helper()
-	select {
-	case message := <-deliver:
-		if message.recipient != email || strings.Contains(message.Text, "#access/") || strings.Contains(message.HTML, "href=") ||
-			!strings.Contains(message.HTML, "Join a shared menu") {
-			t.Fatal("menu invitation email contains unexpected actions")
-		}
-	default:
-		t.Fatal("missing menu invitation email")
-	}
 }
 
 func TestLoginCodes(t *testing.T) {
@@ -255,13 +242,9 @@ func TestLoginCodes(t *testing.T) {
 	verify(guestEmail, code, 400)
 }
 
-func defaultMenu(t *testing.T, h http.Handler, session *http.Cookie) string {
+func createTestMenu(t *testing.T, h http.Handler, session *http.Cookie, name string) string {
 	t.Helper()
-	menus := decode[[]menuInfo](t, call(t, h, "GET", "/api/menus", nil, session, 200))
-	if len(menus) != 1 || !menus[0].Owner {
-		t.Fatal("missing default menu")
-	}
-	return menus[0].ID
+	return decode[menuInfo](t, call(t, h, "POST", "/api/menus", map[string]string{"name": name}, session, 200)).ID
 }
 
 func TestInvitationsAndMenuPrivacy(t *testing.T) {
@@ -271,7 +254,10 @@ func TestInvitationsAndMenuPrivacy(t *testing.T) {
 	if !decode[user](t, call(t, h, "GET", "/api/account", nil, admin, 200)).Admin {
 		t.Fatal("configured administrator is not an admin")
 	}
-	shared := defaultMenu(t, h, admin)
+	if menus := decode[[]menuInfo](t, call(t, h, "GET", "/api/menus", nil, admin, 200)); len(menus) != 0 {
+		t.Fatal("a fresh administrator already owns a menu")
+	}
+	shared := createTestMenu(t, h, admin, "Shared")
 	sharedPath := "/api/menus/" + shared
 	private := decode[menuInfo](t, call(t, h, "POST", "/api/menus", map[string]string{"name": "Private"}, admin, 200))
 	privatePath := "/api/menus/" + private.ID
@@ -303,10 +289,11 @@ func TestInvitationsAndMenuPrivacy(t *testing.T) {
 		t.Fatal("invitation granted unexpected account privileges")
 	}
 	menus := decode[[]menuInfo](t, call(t, h, "GET", "/api/menus", nil, guest, 200))
-	if len(menus) != 2 || !menus[0].Owner || menus[1].ID != shared || menus[1].Owner {
-		t.Fatal("menu list does not reflect ownership and membership")
+	if len(menus) != 1 || menus[0].ID != shared || menus[0].Owner {
+		t.Fatal("a direct registration invitation should grant only the shared menu")
 	}
-	guestPath := "/api/menus/" + menus[0].ID
+	guestMenu := createTestMenu(t, h, guest, "Guest menu")
+	guestPath := "/api/menus/" + guestMenu
 	data := decode[menu](t, call(t, h, "GET", sharedPath, nil, guest, 200))
 	if len(data.Dishes) != 1 || data.Dishes[0] != publicDish || len(data.Meals) != 0 {
 		t.Fatal("shared menu returned incorrect dishes or exposed private meals")
@@ -330,24 +317,53 @@ func TestInvitationsAndMenuPrivacy(t *testing.T) {
 	call(t, h, "POST", "/api/invitations", map[string]string{"email": extraEmail}, admin, 204)
 	siteInvite := mailedToken(t, deliver, extraEmail)
 	call(t, h, "POST", guestPath+"/invitations", map[string]string{"email": extraEmail}, guest, 204)
-	expectMenuEmail(t, deliver, extraEmail)
+	guestMenuToken := mailedToken(t, deliver, extraEmail)
+	call(t, h, "POST", guestPath+"/invitations", map[string]string{"email": extraEmail}, guest, 204)
+	mailedToken(t, deliver, extraEmail)
+	recipients := decode[[]menuMember](t, call(t, h, "GET", guestPath+"/members", nil, guest, 200))
+	if len(recipients) != 2 || !recipients[1].Pending || recipients[1].Name != extraEmail {
+		t.Fatal("resending must leave one pending invitation for the email")
+	}
+	call(t, h, "POST", "/api/access/preview", map[string]string{"token": guestMenuToken}, nil, 200)
 	call(t, h, "POST", privatePath+"/invitations", map[string]string{"email": extraEmail}, admin, 204)
 	extraMenuToken := mailedToken(t, deliver, extraEmail)
 	register(t, h, siteInvite, "Extra")
 	extraMenuLink := map[string]string{"token": extraMenuToken}
 	call(t, h, "POST", "/api/access/accept", extraMenuLink, nil, 401)
 	extra := login(t, h, deliver, extraEmail)
+	if menus := decode[[]menuInfo](t, call(t, h, "GET", "/api/menus", nil, extra, 200)); len(menus) != 0 {
+		t.Fatal("registration unexpectedly created a default menu")
+	}
 	pending := decode[[]pendingMenu](t, call(t, h, "GET", "/api/invitations", nil, extra, 200))
-	if len(pending) != 2 || pending[0].ID != menus[0].ID || pending[1].ID != private.ID {
+	if len(pending) != 2 || pending[0].ID != guestMenu || pending[1].ID != private.ID {
 		t.Fatal("pending invitations are incorrect")
 	}
-	call(t, h, "POST", "/api/invitations/"+menus[0].ID+"/accept", nil, extra, 204)
+	call(t, h, "POST", "/api/invitations/"+guestMenu+"/accept", nil, extra, 204)
 	call(t, h, "GET", guestPath, nil, extra, 200)
+	recipients = decode[[]menuMember](t, call(t, h, "GET", guestPath+"/members", nil, guest, 200))
+	if len(recipients) != 2 || recipients[1].Pending || recipients[1].Name != "Extra" {
+		t.Fatal("owner roster did not replace the pending invitation with the member")
+	}
+	call(t, h, "POST", "/api/access/accept", map[string]string{"token": guestMenuToken}, extra, 404)
 	call(t, h, "POST", "/api/access/accept", extraMenuLink, extra, 200)
 	call(t, h, "POST", "/api/access/preview", extraMenuLink, extra, 404)
 	call(t, h, "POST", privatePath+"/invitations", map[string]string{"email": guestEmail}, admin, 204)
-	expectMenuEmail(t, deliver, guestEmail)
-	call(t, h, "POST", "/api/invitations/"+private.ID+"/accept", nil, guest, 204)
+	guestMenuLink := map[string]string{"token": mailedToken(t, deliver, guestEmail)}
+	recipients = decode[[]menuMember](t, call(t, h, "GET", privatePath+"/members", nil, admin, 200))
+	if len(recipients) != 3 || !recipients[2].Pending || recipients[2].Name != "Guest" {
+		t.Fatal("owner cannot see the existing user as pending")
+	}
+	recipients = decode[[]menuMember](t, call(t, h, "GET", privatePath+"/members", nil, extra, 200))
+	if len(recipients) != 2 {
+		t.Fatal("a member can see someone else's pending invitation")
+	}
+	call(t, h, "POST", "/api/access/accept", guestMenuLink, nil, 401)
+	call(t, h, "POST", "/api/access/accept", guestMenuLink, extra, 409)
+	call(t, h, "POST", "/api/access/accept", guestMenuLink, guest, 200)
+	call(t, h, "POST", "/api/invitations/"+private.ID+"/accept", nil, guest, 404)
+	if pending := decode[[]pendingMenu](t, call(t, h, "GET", "/api/invitations", nil, guest, 200)); len(pending) != 0 {
+		t.Fatal("link acceptance left a pending invitation in the app")
+	}
 
 	call(t, h, "DELETE", sharedPath+"/members/"+guestAccount.ID, nil, admin, 204)
 	call(t, h, "GET", sharedPath, nil, guest, 404)
@@ -356,20 +372,99 @@ func TestInvitationsAndMenuPrivacy(t *testing.T) {
 	call(t, h, "GET", "/api/account", nil, admin, 401)
 }
 
-func TestDeletingLastMenuCreatesPrivateReplacement(t *testing.T) {
+func TestDeletingLastMenuLeavesNoMenu(t *testing.T) {
 	s, _, deliver := testStore(t, t.TempDir(), t.TempDir())
 	h := s.Handler()
 	admin := login(t, h, deliver, adminEmail)
-	id := defaultMenu(t, h, admin)
+	id := createTestMenu(t, h, admin, "First menu")
 	path := "/api/menus/" + id
 	req := httptest.NewRequest("DELETE", path, nil)
 	req.Header.Set("Sec-Fetch-Site", "cross-site")
 	send(t, h, req, admin, 403)
-	replacement := decode[menuInfo](t, call(t, h, "DELETE", path, nil, admin, 200))
-	if replacement.ID == id || replacement.ID != defaultMenu(t, h, admin) {
-		t.Fatal("incorrect replacement menu")
+	call(t, h, "DELETE", path, nil, admin, 200)
+	if menus := decode[[]menuInfo](t, call(t, h, "GET", "/api/menus", nil, admin, 200)); len(menus) != 0 {
+		t.Fatal("deleting the last menu created a replacement")
 	}
 	call(t, h, "GET", path, nil, admin, 404)
+}
+
+func TestAdminUserList(t *testing.T) {
+	s, _, deliver := testStore(t, t.TempDir(), t.TempDir())
+	h := s.Handler()
+	const path = "/api/admin/users"
+	call(t, h, "GET", path, nil, nil, 401)
+	admin := login(t, h, deliver, adminEmail)
+	call(t, h, "POST", "/api/invitations", map[string]string{"email": guestEmail}, admin, 204)
+	register(t, h, mailedToken(t, deliver, guestEmail), "Guest")
+	call(t, h, "POST", "/api/invitations", map[string]string{"email": extraEmail}, admin, 204)
+	mailedToken(t, deliver, extraEmail)
+	accounts := decode[[]auth.Account](t, call(t, h, "GET", path, nil, admin, 200))
+	if len(accounts) != 2 || accounts[0].Email != adminEmail || !accounts[0].Admin ||
+		accounts[1].Email != guestEmail || accounts[1].Name != "Guest" || accounts[1].Admin || accounts[1].ID == "" {
+		t.Fatal("expected the administrator and the registered guest in the user list")
+	}
+	guest := login(t, h, deliver, guestEmail)
+	call(t, h, "GET", path, nil, guest, 403)
+}
+
+func TestAdminRegistrationInvitations(t *testing.T) {
+	dataDir := t.TempDir()
+	s, _, deliver := testStore(t, dataDir, t.TempDir())
+	h := s.Handler()
+	const path = "/api/admin/invitations"
+	const expiredEmail = "expired@example.test"
+	admin := login(t, h, deliver, adminEmail)
+	call(t, h, "POST", "/api/invitations", map[string]string{"email": guestEmail}, admin, 204)
+	register(t, h, mailedToken(t, deliver, guestEmail), "Guest")
+	guest := login(t, h, deliver, guestEmail)
+	menuPath := "/api/menus/" + createTestMenu(t, h, admin, "Admin menu") + "/invitations"
+	call(t, h, "POST", menuPath, map[string]string{"email": guestEmail}, admin, 204)
+	mailedToken(t, deliver, guestEmail)
+
+	extra := map[string]string{"email": extraEmail}
+	call(t, h, "POST", "/api/invitations", extra, admin, 204)
+	siteToken := mailedToken(t, deliver, extraEmail)
+	call(t, h, "POST", menuPath, extra, admin, 204)
+	menuToken := mailedToken(t, deliver, extraEmail)
+	call(t, h, "POST", "/api/invitations", map[string]string{"email": expiredEmail}, admin, 204)
+	mailedToken(t, deliver, expiredEmail)
+	db, err := sql.Open("sqlite", filepath.Join(dataDir, "mynu.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("UPDATE links SET expires = 0 WHERE email = ?", expiredEmail); err != nil {
+		t.Fatal(err)
+	}
+
+	call(t, h, "GET", path, nil, nil, 401)
+	call(t, h, "GET", path, nil, guest, 403)
+	call(t, h, "POST", path+"/revoke", extra, nil, 401)
+	call(t, h, "POST", path+"/revoke", extra, guest, 403)
+	call(t, h, "POST", path+"/revoke", map[string]string{"email": "invalid"}, admin, 400)
+	if got := decode[[]string](t, call(t, h, "GET", path, nil, admin, 200)); len(got) != 1 || got[0] != extraEmail {
+		t.Fatal("expected one pending registration email")
+	}
+
+	call(t, h, "POST", path+"/revoke", extra, admin, 204)
+	call(t, h, "POST", path+"/revoke", extra, admin, 204)
+	if got := decode[[]string](t, call(t, h, "GET", path, nil, admin, 200)); len(got) != 0 {
+		t.Fatal("revoked registration is still pending")
+	}
+	for _, token := range []string{siteToken, menuToken} {
+		call(t, h, "POST", "/api/access/preview", map[string]string{"token": token}, nil, 404)
+		call(t, h, "POST", "/api/access/accept", map[string]string{"token": token, "name": "Extra"}, nil, 404)
+	}
+	call(t, h, "POST", path+"/revoke", map[string]string{"email": guestEmail}, admin, 204)
+	if got := decode[[]pendingMenu](t, call(t, h, "GET", "/api/invitations", nil, guest, 200)); len(got) != 1 {
+		t.Fatal("revoking registration affected an existing user's menu invitation")
+	}
+
+	call(t, h, "POST", "/api/invitations", extra, admin, 204)
+	register(t, h, mailedToken(t, deliver, extraEmail), "Extra")
+	if got := decode[[]string](t, call(t, h, "GET", path, nil, admin, 200)); len(got) != 0 {
+		t.Fatal("registered email still appears as pending")
+	}
 }
 
 func TestAccountProfileAndDeletion(t *testing.T) {
@@ -377,12 +472,11 @@ func TestAccountProfileAndDeletion(t *testing.T) {
 	s, _, deliver := testStore(t, t.TempDir(), photoDir)
 	h := s.Handler()
 	admin := login(t, h, deliver, adminEmail)
-	adminMenu := "/api/menus/" + defaultMenu(t, h, admin)
+	adminMenu := "/api/menus/" + createTestMenu(t, h, admin, "Admin menu")
 	call(t, h, "POST", adminMenu+"/invitations", map[string]string{"email": guestEmail}, admin, 204)
 	register(t, h, mailedToken(t, deliver, guestEmail), "Guest")
 	guest := login(t, h, deliver, guestEmail)
-	guestMenus := decode[[]menuInfo](t, call(t, h, "GET", "/api/menus", nil, guest, 200))
-	guestMenu := "/api/menus/" + guestMenus[0].ID
+	guestMenu := "/api/menus/" + createTestMenu(t, h, guest, "Guest menu")
 	var jpegBytes bytes.Buffer
 	if err := jpeg.Encode(&jpegBytes, image.NewRGBA(image.Rect(0, 0, 12, 12)), nil); err != nil {
 		t.Fatal(err)
@@ -438,7 +532,11 @@ func TestLegacyMenuMigration(t *testing.T) {
 	s, _, deliver := testStore(t, dataDir, photoDir)
 	h := s.Handler()
 	admin := login(t, h, deliver, adminEmail)
-	path := "/api/menus/" + defaultMenu(t, h, admin)
+	menus := decode[[]menuInfo](t, call(t, h, "GET", "/api/menus", nil, admin, 200))
+	if len(menus) != 1 || !menus[0].Owner {
+		t.Fatal("the administrator should own the imported menu")
+	}
+	path := "/api/menus/" + menus[0].ID
 	data := decode[menu](t, call(t, h, "GET", path, nil, admin, 200))
 	if len(data.Dishes) != 2 || data.Dishes[0].ID != id || len(data.Meals) != 1 || data.Meals[0].Dish != id {
 		t.Fatal("menu migration did not preserve dishes, order and meals")

@@ -90,7 +90,7 @@ export function ActionSheet({
   )
 }
 
-function inviteAction(
+export function inviteAction(
   t: (typeof messages)[Locale],
   endpoint: string,
   title: string,
@@ -105,29 +105,6 @@ function inviteAction(
       sent()
     },
   }
-}
-
-export function SiteInvitation({ locale }: { locale: Locale }) {
-  const t = messages[locale]
-  const [action, setAction] = useState<Action>()
-  const [notice, setNotice] = useState<string>()
-  return (
-    <div className="site-invitation">
-      <Button
-        variant="outline"
-        onClick={() => {
-          setNotice(undefined)
-          setAction(
-            inviteAction(t, 'invitations', t.inviteToSite, () => setNotice(t.invitationSent)),
-          )
-        }}
-      >
-        {t.inviteToSite}
-      </Button>
-      {notice && <p role="status">{notice}</p>}
-      {action && <ActionSheet action={action} locale={locale} close={() => setAction(undefined)} />}
-    </div>
-  )
 }
 
 function MenuSwitcher({
@@ -202,110 +179,193 @@ export function ManageMenu({
   update,
   remove,
   create,
+  join,
 }: {
   locale: Locale
-  active: MenuInfo
+  active?: MenuInfo
   menus: MenuInfo[]
   select: (id: string) => void
   update: (menu: MenuInfo) => void
-  remove: (id: string, replacement: MenuInfo | null) => void
+  remove: (id: string) => void
   create: (menu: MenuInfo) => void
+  join: (id: string) => Promise<void>
 }) {
   const t = messages[locale]
-  const endpoint = 'menus/' + active.id
+  const endpoint = active && 'menus/' + active.id
+  const [memberRevision, setMemberRevision] = useState(0)
   const [members, setMembers] = useState<Member[]>()
+  const [invitations, setInvitations] = useState<MenuInvite[]>()
   const [notice, setNotice] = useState<string>()
   const [error, setError] = useState<string>()
+  const [invitationLoadError, setInvitationLoadError] = useState<string>()
+  const [invitationError, setInvitationError] = useState<string>()
+  const [joining, setJoining] = useState(false)
   const [action, setAction] = useState<Action>()
 
   useEffect(() => {
     const controller = new AbortController()
-    request<Member[]>(endpoint + '/members', 'GET', undefined, controller.signal)
-      .then(setMembers)
-      .catch((error: unknown) => {
+    let refreshing = false
+
+    async function refreshMembers(path: string) {
+      try {
+        const result = await request<Member[]>(
+          path + '/members',
+          'GET',
+          undefined,
+          controller.signal,
+        )
+        if (controller.signal.aborted) return
+        setMembers(result)
+        setError(undefined)
+      } catch (error) {
         if (!controller.signal.aborted) setError(accountError(error, locale))
-      })
-    return () => controller.abort()
-  }, [endpoint, locale])
+      }
+    }
+
+    async function refreshInvitations() {
+      try {
+        const result = await request<MenuInvite[]>(
+          'invitations',
+          'GET',
+          undefined,
+          controller.signal,
+        )
+        if (controller.signal.aborted) return
+        setInvitations(result)
+        setInvitationLoadError(undefined)
+      } catch (error) {
+        if (!controller.signal.aborted) setInvitationLoadError(accountError(error, locale))
+      }
+    }
+
+    async function refresh() {
+      if (refreshing) return
+      refreshing = true
+      await Promise.all([refreshInvitations(), endpoint && refreshMembers(endpoint)])
+      refreshing = false
+    }
+    void refresh()
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh()
+    }, 5000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [endpoint, locale, memberRevision])
 
   function open(next: Action) {
     setNotice(undefined)
     setAction(next)
   }
 
+  async function acceptInvitation(id: string) {
+    setJoining(true)
+    setInvitationError(undefined)
+    try {
+      await join(id)
+    } catch (error) {
+      setInvitationError(accountError(error, locale))
+    } finally {
+      setJoining(false)
+    }
+  }
+
+  const invitationRows = invitations?.map((invite) => (
+    <li key={invite.id} className="menu-invitation">
+      <div>
+        <strong>{invite.name || t.myMenu}</strong>
+        <span>{invite.owner}</span>
+      </div>
+      <Button
+        size="custom"
+        className="h-11 rounded-xl px-3 text-sm"
+        disabled={joining}
+        onClick={() => void acceptInvitation(invite.id)}
+      >
+        {t.join}
+      </Button>
+    </li>
+  ))
+
   return (
     <div className="manage-menu">
-      <section aria-labelledby="current-menu-title">
-        <h2 id="current-menu-title">{t.currentMenu}</h2>
-        <div className="settings-group">
-          <div className="manage-menu-current">
-            <MenuSwitcher locale={locale} active={active} menus={menus} select={select} />
-            {active.owner && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t.renameMenu}
-                onClick={() =>
-                  open({
-                    title: t.renameMenu,
-                    submit: t.save,
-                    field: { label: t.menuName, initial: active.name || t.myMenu },
-                    run: async (name) =>
-                      update(await request<MenuInfo>(endpoint, 'PATCH', { name })),
-                  })
-                }
-              >
-                <Pencil size={17} />
-              </Button>
-            )}
-          </div>
-        </div>
-      </section>
-      <section aria-labelledby="menu-members-title">
-        <h2 id="menu-members-title">{t.members}</h2>
-        {members && (
-          <ul className="settings-group member-list">
-            {members.map((member) => (
-              <li key={member.id}>
-                <img src="/smiling-plate.webp" width="40" height="40" alt="" />
-                <span className="member-name">{member.name}</span>
-                <span className="member-role">{member.owner ? t.menuOwner : t.member}</span>
-                {active.owner && !member.owner && (
+      {active && endpoint && (
+        <>
+          <section aria-labelledby="current-menu-title">
+            <h2 id="current-menu-title">{t.currentMenu}</h2>
+            <div className="settings-group">
+              <div className="manage-menu-current">
+                <MenuSwitcher locale={locale} active={active} menus={menus} select={select} />
+                {active.owner && (
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={t.removeMember(member.name)}
+                    aria-label={t.renameMenu}
                     onClick={() =>
                       open({
-                        title: t.removeMemberQuestion(member.name),
-                        submit: t.removeMember(member.name),
-                        destructive: true,
-                        run: async () => {
-                          await request(endpoint + '/members/' + member.id, 'DELETE')
-                          setMembers((previous) =>
-                            previous?.filter((item) => item.id !== member.id),
-                          )
-                        },
+                        title: t.renameMenu,
+                        submit: t.save,
+                        field: { label: t.menuName, initial: active.name || t.myMenu },
+                        run: async (name) =>
+                          update(await request<MenuInfo>(endpoint, 'PATCH', { name })),
                       })
                     }
                   >
-                    <UserMinus size={18} />
+                    <Pencil size={17} />
                   </Button>
                 )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {error && <p role="alert">{error}</p>}
-      </section>
+              </div>
+            </div>
+          </section>
+          <section aria-labelledby="menu-members-title">
+            <h2 id="menu-members-title">{t.members}</h2>
+            {members && (
+              <ul className="settings-group member-list">
+                {members.map((member) => (
+                  <li key={member.id}>
+                    <img src="/smiling-plate.webp" width="40" height="40" alt="" />
+                    <span className="member-name">{member.name}</span>
+                    <span className="member-role">
+                      {member.pending ? t.pendingInvitation : member.owner ? t.menuOwner : t.member}
+                    </span>
+                    {active.owner && !member.owner && !member.pending && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t.removeMember(member.name)}
+                        onClick={() =>
+                          open({
+                            title: t.removeMemberQuestion(member.name),
+                            submit: t.removeMember(member.name),
+                            destructive: true,
+                            run: async () => {
+                              await request(endpoint + '/members/' + member.id, 'DELETE')
+                              setMemberRevision((value) => value + 1)
+                            },
+                          })
+                        }
+                      >
+                        <UserMinus size={18} />
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {error && <p role="alert">{error}</p>}
+          </section>
+        </>
+      )}
       <div className="manage-menu-actions">
-        {active.owner && (
+        {active?.owner && endpoint && (
           <Button
             onClick={() =>
               open(
-                inviteAction(t, endpoint + '/invitations', t.invite, () =>
-                  setNotice(t.invitationSent),
-                ),
+                inviteAction(t, endpoint + '/invitations', t.invite, () => {
+                  setNotice(t.invitationSent)
+                  setMemberRevision((value) => value + 1)
+                }),
               )
             }
           >
@@ -313,7 +373,7 @@ export function ManageMenu({
           </Button>
         )}
         <Button
-          variant="outline"
+          variant={active ? 'outline' : 'default'}
           onClick={() =>
             open({
               title: t.createMenu,
@@ -325,7 +385,7 @@ export function ManageMenu({
         >
           {t.createMenu}
         </Button>
-        {active.owner && (
+        {active?.owner && endpoint && (
           <Button
             variant="ghost"
             className="menu-delete"
@@ -335,8 +395,8 @@ export function ManageMenu({
                 submit: t.deleteMenu,
                 destructive: true,
                 run: async () => {
-                  const replacement = await request<MenuInfo | null>(endpoint, 'DELETE')
-                  remove(active.id, replacement)
+                  await request(endpoint, 'DELETE')
+                  remove(active.id)
                 },
               })
             }
@@ -346,65 +406,16 @@ export function ManageMenu({
         )}
         {notice && <p role="status">{notice}</p>}
       </div>
+      {invitationRows?.length ? (
+        <section aria-labelledby="menu-invitations-title">
+          <h2 id="menu-invitations-title">{t.pendingMenuInvitations}</h2>
+          <ul className="settings-group menu-invitations">{invitationRows}</ul>
+        </section>
+      ) : null}
+      {(invitationError || invitationLoadError) && (
+        <p role="alert">{invitationError || invitationLoadError}</p>
+      )}
       {action && <ActionSheet action={action} locale={locale} close={() => setAction(undefined)} />}
     </div>
-  )
-}
-
-export function JoinMenu({
-  locale,
-  join,
-}: {
-  locale: Locale
-  join: (id: string) => Promise<void>
-}) {
-  const t = messages[locale]
-  const [invitations, setInvitations] = useState<MenuInvite[]>()
-  const [error, setError] = useState<string>()
-  const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    const controller = new AbortController()
-    request<MenuInvite[]>('invitations', 'GET', undefined, controller.signal)
-      .then(setInvitations)
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setError(accountError(error, locale))
-      })
-    return () => controller.abort()
-  }, [locale])
-
-  return (
-    <>
-      {!invitations && !error && <p role="status">{t.working}</p>}
-      {invitations?.length === 0 && <p role="status">{t.noInvitations}</p>}
-      {invitations && invitations.length > 0 && (
-        <ul className="settings-group menu-invitations">
-          {invitations.map((invite) => (
-            <li key={invite.id}>
-              <div>
-                <strong>{invite.name || t.myMenu}</strong>
-                <span>{invite.owner}</span>
-              </div>
-              <Button
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true)
-                  setError(undefined)
-                  try {
-                    await join(invite.id)
-                  } catch (error) {
-                    setError(accountError(error, locale))
-                  } finally {
-                    setBusy(false)
-                  }
-                }}
-              >
-                {t.joinMenu}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </>
   )
 }

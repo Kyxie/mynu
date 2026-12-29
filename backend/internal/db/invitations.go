@@ -14,6 +14,23 @@ func (q Queries) RegistrationAllowed(email string, now int64) (bool, error) {
 	return approved, err
 }
 
+func (q Queries) PendingRegistrations(now int64) ([]string, error) {
+	rows, err := q.conn.Query(`SELECT DISTINCT l.email FROM links l
+		WHERE l.allows_registration = 1 AND l.expires > ?
+		AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = l.email)
+		ORDER BY l.email`, now)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, func(r *sql.Rows, email *string) error { return r.Scan(email) })
+}
+
+func (q Queries) RevokeRegistration(email string, now int64) error {
+	_, err := q.conn.Exec(`DELETE FROM links WHERE email = ? AND allows_registration = 1 AND expires > ?
+		AND NOT EXISTS (SELECT 1 FROM users WHERE email = ?)`, email, now, email)
+	return err
+}
+
 func (q Queries) RecentInvitations(kind, email string, since int64) (int, error) {
 	var recent int
 	err := q.conn.QueryRow("SELECT COUNT(*) FROM links WHERE kind = ? AND email = ? AND created > ?",
@@ -72,6 +89,21 @@ func (q Queries) PendingMenus(email, userID string, now int64) ([]model.PendingM
 	}
 	return collect(rows, func(r *sql.Rows, m *model.PendingMenu) error {
 		return r.Scan(&m.ID, &m.Name, &m.Owner)
+	})
+}
+
+func (q Queries) PendingMembers(menuID string, now int64) ([]model.Member, error) {
+	rows, err := q.conn.Query(`SELECT DISTINCT l.email, COALESCE(u.name, l.email)
+		FROM links l LEFT JOIN users u ON u.email = l.email
+		WHERE l.menu_id = ? AND l.kind = 'menu' AND l.expires > ?
+		AND NOT EXISTS (SELECT 1 FROM members WHERE menu_id = l.menu_id AND user_id = u.id)
+		ORDER BY 2, 1`, menuID, now)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, func(r *sql.Rows, m *model.Member) error {
+		m.Pending = true
+		return r.Scan(&m.ID, &m.Name)
 	})
 }
 

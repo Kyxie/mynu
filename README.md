@@ -8,13 +8,15 @@ The Notifications switch saves a per-device preference and asks for system permi
 
 ## Accounts and shared menus
 
-Mynu creates the account for `MYNU_ADMIN_EMAIL` when it initializes a fresh database. Everyone else registers through an invitation from that administrator. The administrator can send a registration link from Settings or invite someone directly to a menu they own. The recipient opens the link, enters their name and creates an account. A direct registration invitation also adds them to the shared menu.
+Mynu creates the account for `MYNU_ADMIN_EMAIL` when it initializes a fresh database. Everyone else needs an invitation from that administrator to register. The administrator can invite people from **Settings → Admin → Invite to Mynu** or directly to a menu they own. New accounts start with zero menus. Completing registration from a menu invitation adds the recipient to that menu.
 
-Users log in with a six-digit email code once their account exists. Re-entering the same email keeps its current code. **Resend code** replaces it after the one-minute cooldown. Codes expire after 10 minutes and can be used once. Menu owners can also invite an existing user or an email the administrator has already invited. These invitations can be accepted under **Settings → Join a shared menu** after logging in.
+**Settings → Admin → Users** lists registered accounts and pending registration invitations. **Revoke invitation** invalidates every active registration link for the selected email, including links that invite the recipient to join a menu during registration.
+
+Users log in with a six-digit email code once their account exists. Re-entering the same email keeps its current code. **Resend code** replaces it after the one-minute cooldown. Codes expire after 10 minutes and can be used once. Menu owners can invite an existing user or an email the administrator has already invited. An invitation appears as **Pending** in the owner's Members list until the recipient joins. Recipients can use **Join** from the email or the app. An email link for an existing user opens the shared menu after they sign in with the invited address. The app lists incoming invitations under **Settings → Manage menu** and on the home screen when the user has no menus.
 
 Open the profile card in Settings to change your name or avatar, sign out, or delete your account. Deleting an account also deletes its owned menus and removes its memberships. The deployment administrator account is managed through `MYNU_ADMIN_EMAIL`.
 
-**Manage menu** switches, creates, renames and deletes menus. Owners can invite and remove members. Deleting the last menu you own creates a fresh default menu. Members can view the dishes and photos of the menu they joined. Every other menu is private until it is shared. The calendar is private to the owner of each menu.
+**Manage menu** switches, creates, renames and deletes menus. Owners can invite and remove members. Deleting a menu removes it from the list. Users with no menus can create one or join an invitation from the home screen. Members can view the dishes and photos of the menu they joined. Every other menu is private until it is shared. The calendar is private to the owner of each menu.
 
 ## Planned features
 
@@ -46,7 +48,7 @@ The Go backend runs in one process. `backend/main.go` wires the embedded PWA and
 
 1. The owner runs `just release`, `just minor` or `just major` to push the branch and a semantic version tag. The first patch is `v0.0.1`. GitHub Actions verifies and publishes amd64 and arm64 images to GHCR. Make the package public for anonymous pulls or sign in on the N100 with `read:packages`.
 2. Copy `.env.example` to `.env`. Set `MYNU_ADMIN_EMAIL` to the administrator's email and `MYNU_PHOTOS` to a dedicated host HDD directory. The default `./photos` is relative to `docker-compose.yml` on the host. Docker mounts that directory at `/photos` in the container. The default `MYNU_ORIGIN` is `https://mynu.kyxie.me`. The named `data` volume stores `mynu.db` on Docker's SSD storage. Back up the data and photo directories together while stopped.
-3. Verify a sending domain in Resend. Set `MYNU_MAIL_FROM` to the From address recipients see on login and invitation emails. Use an address on the verified sending domain and optionally include a display name. Set `RESEND_API_KEY` to a Sending access key. Keep click tracking disabled on the sending domain for registration links.
+3. Verify a sending domain in Resend. Set `MYNU_MAIL_FROM` to the From address recipients see on login and invitation emails. Use an address on the verified sending domain and optionally include a display name. Set `RESEND_API_KEY` to a Sending access key. Keep click tracking disabled on the sending domain for invitation links.
 4. Run `just up`. Point the HTTPS reverse proxy at `127.0.0.1:3080` by default. Set `MYNU_BIND` or `MYNU_PORT` only to override this address. Forward the original Host header, allow uploads of 6 MiB per request, and bypass any proxy cache for `/api/`. Recipients must be able to reach the app's login and invitation page.
 5. Open Mynu and log in with the email code for `MYNU_ADMIN_EMAIL`. When initializing the administrator account, Mynu imports any existing `/data/menu.json` into the administrator's default menu and uses the existing photo files. Keep the source file as an upgrade backup.
 
