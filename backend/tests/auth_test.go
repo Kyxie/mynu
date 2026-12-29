@@ -407,6 +407,121 @@ func TestAdminUserList(t *testing.T) {
 	call(t, h, "GET", path, nil, guest, 403)
 }
 
+func TestBlockingAccountRevokesAccess(t *testing.T) {
+	dataDir, photoDir := t.TempDir(), t.TempDir()
+	s, config, deliver := testStore(t, dataDir, photoDir)
+	h := s.Handler()
+	admin := login(t, h, deliver, adminEmail)
+	menuPath := "/api/menus/" + createTestMenu(t, h, admin, "Shared menu")
+	call(t, h, "POST", menuPath+"/invitations", map[string]string{"email": guestEmail}, admin, 204)
+	register(t, h, mailedToken(t, deliver, guestEmail), "Guest")
+	guest := login(t, h, deliver, guestEmail)
+	account := decode[user](t, call(t, h, "GET", "/api/account", nil, guest, 200))
+	adminAccount := decode[user](t, call(t, h, "GET", "/api/account", nil, admin, 200))
+	path := "/api/admin/users/" + account.ID + "/block"
+	call(t, h, "PUT", path, nil, nil, 401)
+	call(t, h, "PUT", path, nil, guest, 403)
+	call(t, h, "DELETE", path, nil, guest, 403)
+	call(t, h, "PUT", "/api/admin/users/"+adminAccount.ID+"/block", nil, admin, 403)
+	call(t, h, "PUT", "/api/admin/users/unknown/block", nil, admin, 404)
+
+	db, err := sql.Open("sqlite", filepath.Join(dataDir, "mynu.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("UPDATE login_codes SET created = ? WHERE email = ?", time.Now().Add(-2*time.Minute).Unix(), guestEmail); err != nil {
+		t.Fatal(err)
+	}
+	loginInput := map[string]string{"email": guestEmail}
+	call(t, h, "POST", "/api/sign-in/resend", loginInput, nil, 202)
+	loginInput["code"] = mailedCode(t, deliver, guestEmail)
+	call(t, h, "PUT", path, nil, admin, 204)
+	call(t, h, "PUT", path, nil, admin, 204)
+	call(t, h, "GET", menuPath, nil, guest, 401)
+	call(t, h, "POST", "/api/sign-in/verify", loginInput, nil, 400)
+
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := mynu.Open(dataDir, photoDir, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	h = reopened.Handler()
+	type directoryAccount struct {
+		user
+		Blocked bool
+	}
+	accounts := decode[[]directoryAccount](t, call(t, h, "GET", "/api/admin/users", nil, admin, 200))
+	if len(accounts) != 2 || accounts[0].Blocked || accounts[1].ID != account.ID || !accounts[1].Blocked {
+		t.Fatal("expected only the guest account to remain blocked after restart")
+	}
+	for _, endpoint := range []string{"/api/sign-in", "/api/sign-in/resend"} {
+		call(t, h, "POST", endpoint, loginInput, nil, 202)
+	}
+	select {
+	case <-deliver:
+		t.Fatal("a blocked account received a login code")
+	case <-time.After(100 * time.Millisecond):
+	}
+	call(t, h, "POST", "/api/sign-in/verify", loginInput, nil, 400)
+	call(t, h, "DELETE", path, nil, admin, 204)
+	call(t, h, "DELETE", path, nil, admin, 204)
+	call(t, h, "GET", menuPath, nil, guest, 401)
+	guest = login(t, h, deliver, guestEmail)
+	call(t, h, "GET", menuPath, nil, guest, 200)
+}
+
+func TestMenuInvitationRevocationAndLeaving(t *testing.T) {
+	s, _, deliver := testStore(t, t.TempDir(), t.TempDir())
+	h := s.Handler()
+	admin := login(t, h, deliver, adminEmail)
+	for _, email := range []string{guestEmail, extraEmail} {
+		call(t, h, "POST", "/api/invitations", map[string]string{"email": email}, admin, 204)
+		register(t, h, mailedToken(t, deliver, email), email)
+	}
+	owner := login(t, h, deliver, guestEmail)
+	member := login(t, h, deliver, extraEmail)
+	id := createTestMenu(t, h, owner, "Shared menu")
+	other := createTestMenu(t, h, owner, "Other menu")
+	path := "/api/menus/" + id
+	otherPath := "/api/menus/" + other
+	invite := map[string]string{"email": extraEmail}
+	call(t, h, "POST", path+"/invitations", invite, owner, 204)
+	first := map[string]string{"token": mailedToken(t, deliver, extraEmail)}
+	call(t, h, "POST", path+"/invitations", invite, owner, 204)
+	second := map[string]string{"token": mailedToken(t, deliver, extraEmail)}
+	call(t, h, "POST", otherPath+"/invitations", invite, owner, 204)
+	otherLink := map[string]string{"token": mailedToken(t, deliver, extraEmail)}
+	revoke := path + "/invitations/revoke"
+	call(t, h, "POST", revoke, invite, nil, 401)
+	call(t, h, "POST", revoke, invite, member, 404)
+	call(t, h, "POST", revoke, invite, admin, 404)
+	call(t, h, "POST", revoke, invite, owner, 204)
+	call(t, h, "POST", revoke, invite, owner, 204)
+	for _, link := range []map[string]string{first, second} {
+		call(t, h, "POST", "/api/access/accept", link, member, 404)
+	}
+	call(t, h, "POST", "/api/invitations/"+id+"/accept", nil, member, 404)
+	call(t, h, "POST", "/api/access/accept", otherLink, member, 200)
+
+	call(t, h, "POST", path+"/invitations", invite, owner, 204)
+	joinedLink := map[string]string{"token": mailedToken(t, deliver, extraEmail)}
+	call(t, h, "POST", "/api/invitations/"+id+"/accept", nil, member, 204)
+	call(t, h, "GET", path, nil, member, 200)
+	call(t, h, "DELETE", path+"/membership", nil, nil, 401)
+	call(t, h, "DELETE", path+"/membership", nil, member, 204)
+	call(t, h, "DELETE", path+"/membership", nil, member, 204)
+	call(t, h, "GET", path, nil, member, 404)
+	call(t, h, "GET", otherPath, nil, member, 200)
+	call(t, h, "POST", "/api/access/accept", joinedLink, member, 404)
+	if members := decode[[]menuMember](t, call(t, h, "GET", path+"/members", nil, owner, 200)); len(members) != 1 {
+		t.Fatal("the member who left is still on the menu roster")
+	}
+}
+
 func TestAdminRegistrationInvitations(t *testing.T) {
 	dataDir := t.TempDir()
 	s, _, deliver := testStore(t, dataDir, t.TempDir())

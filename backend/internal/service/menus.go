@@ -71,6 +71,10 @@ func (s *Service) RemoveMember(id, owner, member string) error {
 	return s.db.RemoveMember(id, owner, member)
 }
 
+func (s *Service) LeaveMenu(id, userID string) error {
+	return s.db.LeaveMenu(id, userID)
+}
+
 func (s *Service) DeleteMenu(id, owner string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

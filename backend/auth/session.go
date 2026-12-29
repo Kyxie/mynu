@@ -41,6 +41,22 @@ func (s *Service) RevokeSession(r *http.Request) error {
 	return err
 }
 
+// SetAccountBlocked changes sign-in eligibility and revokes existing credentials in one transaction.
+func SetAccountBlocked(tx *sql.Tx, userID string, blocked bool) error {
+	if !blocked {
+		_, err := tx.Exec("DELETE FROM blocked_accounts WHERE user_id = ?", userID)
+		return err
+	}
+	if _, err := tx.Exec("INSERT OR IGNORE INTO blocked_accounts(user_id) VALUES (?)", userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("DELETE FROM sessions WHERE user_id = ?", userID); err != nil {
+		return err
+	}
+	_, err := tx.Exec("DELETE FROM login_codes WHERE email = (SELECT email FROM users WHERE id = ?)", userID)
+	return err
+}
+
 func (s *Service) startSession(tx *sql.Tx, r *http.Request, userID string) (string, error) {
 	now := time.Now()
 	if _, err := tx.Exec("DELETE FROM sessions WHERE expires <= ?", now.Unix()); err != nil {

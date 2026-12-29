@@ -67,6 +67,11 @@ func (q Queries) RemoveMember(menuID, owner, member string) error {
 	return err
 }
 
+func (q Queries) LeaveMenu(menuID, userID string) error {
+	_, err := q.conn.Exec("DELETE FROM members WHERE menu_id = ? AND user_id = ?", menuID, userID)
+	return err
+}
+
 func (q Queries) DishPhotos(id string) ([]string, error) {
 	rows, err := q.conn.Query("SELECT id FROM dishes WHERE menu_id = ?", id)
 	if err != nil {

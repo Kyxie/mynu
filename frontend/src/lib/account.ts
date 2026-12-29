@@ -29,6 +29,8 @@ export function accountError(error: unknown, locale: Locale) {
         return t.photoOpenFailed
       case 'admin-account':
         return t.adminAccountDeletionUnavailable
+      case 'account-not-found':
+        return t.accountUnavailable
       case 'invalid-code':
         return t.invalidCode
       case 'invalid-link':

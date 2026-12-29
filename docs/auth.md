@@ -14,6 +14,8 @@ Mynu's enrollment flow lives in `backend/internal/service/invitations.go`. It ch
 
 Mynu also lists and revokes pending registration invitations in that service. Administrators can revoke every active registration link for an email before registration. The app owns these rules because registration links can also grant menu membership.
 
+The application authorizes account blocking for site administrators. It calls `auth.SetAccountBlocked` inside the same transaction as its target-account check. Blocking revokes login codes and sessions and suppresses future login codes for that account. Unblocking allows the user to request a fresh code.
+
 ## Wiring the React client
 
 The client calls the same-origin `/api/` endpoints. `useLoginCode` tracks requests and the resend countdown per email, and `verifyLoginCode` returns the server's remaining cooldown for use after sign-out. `previewInvitation` and `acceptInvitation` accept application-specific response types. See `frontend/src/components/Account.tsx` for the Mynu form.

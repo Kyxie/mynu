@@ -3,7 +3,7 @@ package db
 import (
 	"database/sql"
 
-	"github.com/kyxie/mynu/auth"
+	"github.com/kyxie/mynu/internal/model"
 )
 
 func (q Queries) AdminEmail() (string, error) {
@@ -12,14 +12,22 @@ func (q Queries) AdminEmail() (string, error) {
 	return email, err
 }
 
-func (q Queries) Accounts() ([]auth.Account, error) {
-	rows, err := q.conn.Query("SELECT id, email, name, admin FROM users ORDER BY admin DESC, name COLLATE NOCASE, email")
+func (q Queries) Accounts() ([]model.DirectoryAccount, error) {
+	rows, err := q.conn.Query(`SELECT id, email, name, admin, b.user_id IS NOT NULL
+		FROM users LEFT JOIN blocked_accounts b ON b.user_id = users.id
+		ORDER BY admin DESC, name COLLATE NOCASE, email`)
 	if err != nil {
 		return nil, err
 	}
-	return collect(rows, func(r *sql.Rows, account *auth.Account) error {
-		return r.Scan(&account.ID, &account.Email, &account.Name, &account.Admin)
+	return collect(rows, func(r *sql.Rows, account *model.DirectoryAccount) error {
+		return r.Scan(&account.ID, &account.Email, &account.Name, &account.Admin, &account.Blocked)
 	})
+}
+
+func (q Queries) IsAdminAccount(id string) (bool, error) {
+	var admin bool
+	err := q.conn.QueryRow("SELECT admin FROM users WHERE id = ?", id).Scan(&admin)
+	return admin, err
 }
 
 func (q Queries) Avatar(userID string) (string, error) {

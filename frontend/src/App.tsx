@@ -557,6 +557,7 @@ function Workspace({
         {settings === '#settings/manage' && (
           <ManageMenu
             locale={locale}
+            userId={user.id}
             active={active}
             menus={menus}
             select={selectMenu}
@@ -595,6 +596,7 @@ function Workspace({
         <main className="no-menu-home">
           <ManageMenu
             locale={locale}
+            userId={user.id}
             menus={menus}
             select={selectMenu}
             update={updateMenu}

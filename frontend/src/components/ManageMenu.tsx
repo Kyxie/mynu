@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Check, ChevronRight, Pencil, UserMinus, X } from 'lucide-react'
+import { Check, ChevronRight, Link2Off, LogOut, Pencil, UserMinus, X } from 'lucide-react'
+import { PeopleList, type Person } from './PeopleList'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
@@ -7,7 +8,7 @@ import { accountError, type Member, type MenuInfo, type MenuInvite } from '@/lib
 import { messages, type Locale } from '@/lib/locale'
 import { request } from '@/lib/api'
 
-type Action = {
+export type Action = {
   title: string
   submit: string
   field?: { label: string; type?: 'email'; initial?: string }
@@ -174,6 +175,7 @@ function MenuSwitcher({
 
 export function ManageMenu({
   locale,
+  userId,
   active,
   menus,
   select,
@@ -183,6 +185,7 @@ export function ManageMenu({
   join,
 }: {
   locale: Locale
+  userId: string
   active?: MenuInfo
   menus: MenuInfo[]
   select: (id: string) => void
@@ -260,6 +263,65 @@ export function ManageMenu({
     setAction(next)
   }
 
+  function memberAction(
+    member: Member,
+    path: string,
+    menu: MenuInfo,
+  ): Person['actions'][number] | undefined {
+    if (member.owner) return
+    if (member.id === userId && !member.pending) {
+      return {
+        label: t.leaveMenu,
+        icon: LogOut,
+        destructive: true,
+        run: () =>
+          open({
+            title: t.leaveMenuQuestion(menu.name || t.myMenu),
+            submit: t.leaveMenu,
+            destructive: true,
+            run: async () => {
+              await request(path + '/membership', 'DELETE')
+              remove(menu.id)
+            },
+          }),
+      }
+    }
+    if (!menu.owner) return
+    if (member.pending) {
+      return {
+        label: t.revokeInvitationFor(member.name),
+        icon: Link2Off,
+        destructive: true,
+        run: () =>
+          open({
+            title: t.revokeMenuInvitationQuestion(member.name),
+            submit: t.revokeInvitation,
+            destructive: true,
+            run: async () => {
+              await request(path + '/invitations/revoke', 'POST', { email: member.id })
+              setNotice(t.invitationRevoked)
+              setMemberRevision((value) => value + 1)
+            },
+          }),
+      }
+    }
+    return {
+      label: t.removeMember(member.name),
+      icon: UserMinus,
+      destructive: true,
+      run: () =>
+        open({
+          title: t.removeMemberQuestion(member.name),
+          submit: t.removeMember(member.name),
+          destructive: true,
+          run: async () => {
+            await request(path + '/members/' + member.id, 'DELETE')
+            setMemberRevision((value) => value + 1)
+          },
+        }),
+    }
+  }
+
   async function acceptInvitation(id: string) {
     setJoining(true)
     setInvitationError(undefined)
@@ -326,37 +388,23 @@ export function ManageMenu({
           <section aria-labelledby="menu-members-title">
             <h2 id="menu-members-title">{t.members}</h2>
             {members && (
-              <ul className="settings-group member-list">
-                {members.map((member) => (
-                  <li key={member.id}>
-                    <img src="/smiling-plate.webp" width="40" height="40" alt="" />
-                    <span className="member-name">{member.name}</span>
-                    <span className="member-role">
-                      {member.pending ? t.pendingInvitation : member.owner ? t.menuOwner : t.member}
-                    </span>
-                    {active.owner && !member.owner && !member.pending && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={t.removeMember(member.name)}
-                        onClick={() =>
-                          open({
-                            title: t.removeMemberQuestion(member.name),
-                            submit: t.removeMember(member.name),
-                            destructive: true,
-                            run: async () => {
-                              await request(endpoint + '/members/' + member.id, 'DELETE')
-                              setMemberRevision((value) => value + 1)
-                            },
-                          })
-                        }
-                      >
-                        <UserMinus size={18} />
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <PeopleList
+                labelledBy="menu-members-title"
+                actionsLabel={t.actions}
+                people={members.map((member) => {
+                  const action = memberAction(member, endpoint, active)
+                  return {
+                    id: member.id,
+                    name: member.name,
+                    status: member.pending
+                      ? t.pendingInvitation
+                      : member.owner
+                        ? t.menuOwner
+                        : t.member,
+                    actions: action ? [action] : [],
+                  }
+                })}
+              />
             )}
             {error && <Alert variant="error">{error}</Alert>}
           </section>

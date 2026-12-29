@@ -37,6 +37,7 @@ const (
 	ErrSignInRequired     Error = "sign-in-required"
 	ErrAdminRequired      Error = "admin-required"
 	ErrAdminAccount       Error = "admin-account"
+	ErrAccountNotFound    Error = "account-not-found"
 	ErrInvalidLink        Error = "invalid-link"
 	ErrDifferentAccount   Error = "different-account"
 	ErrInvitationRequired Error = "site-invitation-required"

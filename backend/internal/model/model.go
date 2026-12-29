@@ -12,6 +12,11 @@ type User struct {
 	Avatar string `json:"avatar,omitempty"`
 }
 
+type DirectoryAccount struct {
+	auth.Account
+	Blocked bool `json:"blocked,omitempty"`
+}
+
 type Dish struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`

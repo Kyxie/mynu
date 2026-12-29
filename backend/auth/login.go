@@ -40,8 +40,10 @@ func (s *Service) RequestCode(ctx context.Context, address string, resend bool) 
 		return err
 	}
 	defer tx.Rollback()
-	exists, err := AccountExists(tx, email)
-	if err != nil || !exists {
+	var eligible bool
+	err = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM users u WHERE u.email = ?
+		AND NOT EXISTS (SELECT 1 FROM blocked_accounts b WHERE b.user_id = u.id))`, email).Scan(&eligible)
+	if err != nil || !eligible {
 		return err
 	}
 	now := time.Now()

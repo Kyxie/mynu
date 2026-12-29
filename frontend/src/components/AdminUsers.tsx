@@ -1,21 +1,22 @@
 import { useEffect, useState } from 'react'
-import * as Dropdown from '@radix-ui/react-dropdown-menu'
-import { Ellipsis, Link2Off, RefreshCw } from 'lucide-react'
-import { ActionSheet } from './ManageMenu'
+import { Ban, Link2Off, RefreshCw, UserCheck } from 'lucide-react'
+import { ActionSheet, type Action } from './ManageMenu'
+import { PeopleList, type Person } from './PeopleList'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import type { User } from '@/lib/account'
 import { RequestError, request } from '@/lib/api'
 import { messages, type Locale } from '@/lib/locale'
 
-type Directory = { users: Omit<User, 'avatar'>[]; invitations: string[] }
+type DirectoryAccount = Omit<User, 'avatar'> & { blocked?: boolean }
+type Directory = { users: DirectoryAccount[]; invitations: string[] }
 
 export function AdminUsers({ locale, expired }: { locale: Locale; expired: () => void }) {
   const t = messages[locale]
   const [directory, setDirectory] = useState<Directory>()
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [revokeEmail, setRevokeEmail] = useState<string>()
+  const [action, setAction] = useState<Action>()
   const [revoked, setRevoked] = useState(false)
 
   useEffect(() => {
@@ -56,9 +57,14 @@ export function AdminUsers({ locale, expired }: { locale: Locale; expired: () =>
     setAttempt((value) => value + 1)
   }
 
-  async function revoke(email: string) {
+  function open(next: Action) {
+    setRevoked(false)
+    setAction(next)
+  }
+
+  async function change(path: string, method: string, body?: Record<string, string>) {
     try {
-      await request('admin/invitations/revoke', 'POST', { email })
+      await request(path, method, body)
     } catch (error) {
       if (error instanceof RequestError && error.status === 401) {
         expired()
@@ -66,9 +72,61 @@ export function AdminUsers({ locale, expired }: { locale: Locale; expired: () =>
       }
       throw error
     }
-    setRevoked(true)
     reload()
   }
+
+  function userActions(user: DirectoryAccount): Person['actions'] {
+    if (user.admin) return []
+    const label = user.blocked ? t.unblockUser : t.blockUser
+    return [
+      {
+        label: label(user.name),
+        icon: user.blocked ? UserCheck : Ban,
+        destructive: !user.blocked,
+        run: () =>
+          open({
+            title: user.blocked ? t.unblockUserQuestion(user.name) : t.blockUserQuestion(user.name),
+            submit: label(user.name),
+            destructive: !user.blocked,
+            run: () => change('admin/users/' + user.id + '/block', user.blocked ? 'DELETE' : 'PUT'),
+          }),
+      },
+    ]
+  }
+
+  const people: Person[] = directory
+    ? [
+        ...directory.users.map((user) => ({
+          id: user.id,
+          name: user.name,
+          detail: user.email,
+          status: user.admin ? t.admin : user.blocked ? t.blockedUser : undefined,
+          actions: userActions(user),
+        })),
+        ...directory.invitations.map((email) => ({
+          id: email,
+          name: email,
+          status: t.pendingInvitation,
+          actions: [
+            {
+              label: t.revokeInvitationFor(email),
+              icon: Link2Off,
+              destructive: true,
+              run: () =>
+                open({
+                  title: t.revokeInvitationQuestion(email),
+                  submit: t.revokeInvitation,
+                  destructive: true,
+                  run: async () => {
+                    await change('admin/invitations/revoke', 'POST', { email })
+                    setRevoked(true)
+                  },
+                }),
+            },
+          ],
+        })),
+      ]
+    : []
 
   return (
     <>
@@ -87,71 +145,9 @@ export function AdminUsers({ locale, expired }: { locale: Locale; expired: () =>
       )}
       {!directory && !loadError && <Alert>{t.working}</Alert>}
       {directory && (
-        <table className="settings-group admin-users-table" aria-labelledby="settings-title">
-          <thead>
-            <tr>
-              <th scope="col">{t.user}</th>
-              <th scope="col">{t.status}</th>
-              <th scope="col">
-                <span className="sr-only">{t.actions}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {directory.users.map((user) => (
-              <tr key={user.id}>
-                <th scope="row">
-                  {user.name}
-                  <span className="admin-user-email">{user.email}</span>
-                </th>
-                <td>{user.admin ? t.admin : t.registered}</td>
-                <td />
-              </tr>
-            ))}
-            {directory.invitations.map((email) => (
-              <tr key={email}>
-                <th scope="row">{email}</th>
-                <td>{t.pendingInvitation}</td>
-                <td>
-                  <Dropdown.Root modal={false}>
-                    <Dropdown.Trigger asChild>
-                      <Button size="icon" variant="ghost" aria-label={t.invitationActions(email)}>
-                        <Ellipsis size={20} aria-hidden />
-                      </Button>
-                    </Dropdown.Trigger>
-                    <Dropdown.Portal>
-                      <Dropdown.Content align="end" sideOffset={8} className="action-menu glass">
-                        <Dropdown.Item
-                          className="menu-delete"
-                          onSelect={() => {
-                            setRevoked(false)
-                            setRevokeEmail(email)
-                          }}
-                        >
-                          <Link2Off size={18} aria-hidden />
-                          {t.revokeInvitation}
-                        </Dropdown.Item>
-                      </Dropdown.Content>
-                    </Dropdown.Portal>
-                  </Dropdown.Root>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <PeopleList people={people} labelledBy="settings-title" actionsLabel={t.actions} />
       )}
-      {revokeEmail && (
-        <ActionSheet
-          action={{
-            title: t.revokeInvitationQuestion(revokeEmail),
-            submit: t.revokeInvitation,
-            destructive: true,
-            run: () => revoke(revokeEmail),
-          }}
-          locale={locale}
-          close={() => setRevokeEmail(undefined)}
-        />
-      )}
+      {action && <ActionSheet action={action} locale={locale} close={() => setAction(undefined)} />}
     </>
   )
 }

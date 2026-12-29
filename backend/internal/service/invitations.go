@@ -30,6 +30,25 @@ func (s *Service) RevokeRegistration(u model.User, address string) error {
 	return s.db.RevokeRegistration(email, time.Now().Unix())
 }
 
+func (s *Service) RevokeMenuInvitation(u model.User, menuID, address string) error {
+	email := auth.NormalizeEmail(address)
+	if email == "" {
+		return ErrInvalidEmail
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.OwnedMenuName(menuID, u.ID); err != nil {
+		return menuError(err)
+	}
+	if err := tx.DeleteMenuInvitations(menuID, email); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *Service) Invite(u model.User, menuID, address string) error {
 	if menuID == "" && !u.Admin {
 		return ErrAdminRequired

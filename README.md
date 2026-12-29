@@ -10,13 +10,13 @@ The Notifications switch saves a per-device preference and asks for system permi
 
 Mynu creates the account for `MYNU_ADMIN_EMAIL` when it initializes a fresh database. Everyone else needs an invitation from that administrator to register. The administrator can invite people from **Settings → Admin → Invite to Mynu** or directly to a menu they own. New accounts start with zero menus. Completing registration from a menu invitation adds the recipient to that menu.
 
-**Settings → Admin → Users** lists registered accounts and pending registration invitations. **Revoke invitation** invalidates every active registration link for the selected email, including links that invite the recipient to join a menu during registration.
+**Settings → Admin → Users** lists registered accounts and pending registration invitations. Swipe a row left or tap it to see its actions. **Revoke invitation** invalidates every active registration link for the selected email, including links that invite the recipient to join a menu during registration. **Block** revokes active sessions and prevents sign-in. **Unblock** restores sign-in with the user's menus and memberships intact.
 
 Users log in with a six-digit email code once their account exists. Re-entering the same email keeps its current code. **Resend code** replaces it after the one-minute cooldown. Codes expire after 10 minutes and can be used once. Menu owners can invite an existing user or an email the administrator has already invited. An invitation appears as **Pending** in the owner's Members list until the recipient joins. Recipients can use **Join** from the email or the app. An email link for an existing user opens the shared menu after they sign in with the invited address. The app lists incoming invitations under **Settings → Manage menu** and on the home screen when the user has no menus.
 
 Open the profile card in Settings to change your name or avatar, sign out, or delete your account. Deleting an account also deletes its owned menus and removes its memberships. The deployment administrator account is managed through `MYNU_ADMIN_EMAIL`.
 
-**Manage menu** switches, creates, renames and deletes menus. Owners can invite and remove members. Deleting a menu removes it from the list. Users with no menus can create one or join an invitation from the home screen. Members can view the dishes and photos of the menu they joined. Every other menu is private until it is shared. The calendar is private to the owner of each menu.
+**Manage menu** switches, creates, renames and deletes menus. Owners can invite people, then swipe a Members row left or tap it to revoke a pending invitation or remove a member. Members can use their own row to leave a shared menu. Deleting or leaving a menu removes it from the list. Users with no menus can create one or join an invitation from the home screen. Members can view the dishes and photos of the menu they joined. Every other menu is private until it is shared. The calendar is private to the owner of each menu.
 
 ## Planned features
 

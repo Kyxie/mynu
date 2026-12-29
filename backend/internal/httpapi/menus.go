@@ -43,6 +43,10 @@ func (s *controller) removeMember(w http.ResponseWriter, r *http.Request, u mode
 	writeNoContent(w, s.app.RemoveMember(r.PathValue("menu"), u.ID, r.PathValue("member")))
 }
 
+func (s *controller) leaveMenu(w http.ResponseWriter, r *http.Request, u model.User) {
+	writeNoContent(w, s.app.LeaveMenu(r.PathValue("menu"), u.ID))
+}
+
 func (s *controller) menu(w http.ResponseWriter, r *http.Request, u model.User) {
 	menu, err := s.app.Menu(r.PathValue("menu"), u.ID)
 	writeResult(w, menu, err)

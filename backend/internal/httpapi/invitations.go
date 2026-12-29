@@ -64,6 +64,14 @@ func (s *controller) revokeRegistration(w http.ResponseWriter, r *http.Request, 
 	writeNoContent(w, s.app.RevokeRegistration(u, input.Email))
 }
 
+func (s *controller) revokeMenuInvitation(w http.ResponseWriter, r *http.Request, u model.User) {
+	var input struct{ Email string }
+	if !readJSON(w, r, &input) {
+		return
+	}
+	writeNoContent(w, s.app.RevokeMenuInvitation(u, r.PathValue("menu"), input.Email))
+}
+
 func (s *controller) acceptMenu(w http.ResponseWriter, r *http.Request, u model.User) {
 	writeNoContent(w, s.app.AcceptMenu(r.PathValue("menu"), u))
 }

@@ -17,6 +17,10 @@ func (s *controller) accounts(w http.ResponseWriter, _ *http.Request, u model.Us
 	writeResult(w, accounts, err)
 }
 
+func (s *controller) blockAccount(w http.ResponseWriter, r *http.Request, u model.User) {
+	writeNoContent(w, s.app.SetAccountBlocked(u, r.PathValue("user"), r.Method == http.MethodPut))
+}
+
 func (s *controller) updateAccount(w http.ResponseWriter, r *http.Request, u model.User) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	if err := r.ParseMultipartForm(1 << 20); err != nil {

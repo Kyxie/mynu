@@ -36,6 +36,8 @@ func Handler(app *service.Service, authentication *auth.Service, assets fs.FS) h
 	mux.HandleFunc("DELETE /api/account", s.authenticated(s.deleteAccount))
 	mux.HandleFunc("GET /api/account/avatar/{id}", s.authenticated(s.accountAvatar))
 	mux.HandleFunc("GET /api/admin/users", s.authenticated(s.accounts))
+	mux.HandleFunc("PUT /api/admin/users/{user}/block", s.authenticated(s.blockAccount))
+	mux.HandleFunc("DELETE /api/admin/users/{user}/block", s.authenticated(s.blockAccount))
 	mux.HandleFunc("GET /api/admin/invitations", s.authenticated(s.pendingRegistrations))
 	mux.HandleFunc("POST /api/admin/invitations/revoke", s.authenticated(s.revokeRegistration))
 	mux.HandleFunc("POST /api/invitations", s.authenticated(s.invite))
@@ -47,7 +49,9 @@ func Handler(app *service.Service, authentication *auth.Service, assets fs.FS) h
 	mux.HandleFunc("DELETE /api/menus/{menu}", s.authenticated(s.deleteMenu))
 	mux.HandleFunc("GET /api/menus/{menu}/members", s.authenticated(s.menuMembers))
 	mux.HandleFunc("DELETE /api/menus/{menu}/members/{member}", s.authenticated(s.removeMember))
+	mux.HandleFunc("DELETE /api/menus/{menu}/membership", s.authenticated(s.leaveMenu))
 	mux.HandleFunc("POST /api/menus/{menu}/invitations", s.authenticated(s.invite))
+	mux.HandleFunc("POST /api/menus/{menu}/invitations/revoke", s.authenticated(s.revokeMenuInvitation))
 	mux.HandleFunc("GET /api/menus/{menu}", s.authenticated(s.menu))
 	mux.HandleFunc("POST /api/menus/{menu}/dishes", s.authenticated(s.addDish))
 	mux.HandleFunc("PATCH /api/menus/{menu}/dishes/{id}", s.authenticated(s.renameDish))
@@ -113,7 +117,7 @@ func writeError(w http.ResponseWriter, err error) {
 		status = http.StatusUnauthorized
 	case service.ErrAdminRequired, service.ErrAdminAccount, service.ErrInvitationRequired:
 		status = http.StatusForbidden
-	case service.ErrMenuNotFound, service.ErrDishNotFound, service.ErrInvalidLink:
+	case service.ErrMenuNotFound, service.ErrDishNotFound, service.ErrInvalidLink, service.ErrAccountNotFound:
 		status = http.StatusNotFound
 	case service.ErrDishInUse, service.ErrDifferentAccount, service.ErrAlreadyRegistered, service.ErrAlreadyMember:
 		status = http.StatusConflict

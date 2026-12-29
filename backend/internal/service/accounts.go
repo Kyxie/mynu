@@ -80,11 +80,36 @@ func (s *Service) Account(account auth.Account) (model.User, error) {
 	return model.User{Account: account, Avatar: avatar}, err
 }
 
-func (s *Service) Accounts(u model.User) ([]auth.Account, error) {
+func (s *Service) Accounts(u model.User) ([]model.DirectoryAccount, error) {
 	if !u.Admin {
 		return nil, ErrAdminRequired
 	}
 	return s.db.Accounts()
+}
+
+func (s *Service) SetAccountBlocked(u model.User, id string, blocked bool) error {
+	if !u.Admin {
+		return ErrAdminRequired
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	admin, err := tx.IsAdminAccount(id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrAccountNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if admin {
+		return ErrAdminRequired
+	}
+	if err := auth.SetAccountBlocked(tx.Tx, id, blocked); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Service) UpdateAccount(u model.User, name *string, photo []byte) (model.User, error) {
