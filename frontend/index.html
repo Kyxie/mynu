@@ -10,7 +10,9 @@
     <title>Mynu</title>
     <script>
       try {
-        const theme = localStorage.getItem('mynu.theme')
+        let theme = localStorage.getItem('mynu.theme')
+        if (theme === 'blue') theme = 'tomato'
+        if (theme === 'green') theme = 'dijon'
         if (theme) document.documentElement.dataset.theme = theme
       } catch {
         // The default theme is available without local storage.
