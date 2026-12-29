@@ -38,10 +38,16 @@ The built-in ImageGen tool drew the smiling plate with the pot as a style refere
 
 ## Dish photo prompt
 
-Use the uploaded dish photo as the subject reference and the pot illustration above as the drawing reference. The following prompt is for future use. The app currently stores photos without calling a generation service.
+Use the uploaded dish photo as the subject reference and the pot illustration above as the drawing reference. The following prompt is for future use. Cover photos are currently selected by the menu owner.
 
 > Draw the food in the supplied photograph as a standalone hand-drawn illustration. Preserve its actual ingredients, portions, arrangement, serving vessel, viewing angle, dominant colors and direction of light. Keep the visible details that make this particular homemade dish recognizable. Exclude the surrounding table, people and unrelated props. Do not add ingredients, garnishes, steam or cookware absent from the photograph.
 >
 > Match the pot illustration's drawing technique. Use broken near-black charcoal contours with varied pressure, quick colored-pencil hatching and expressive blocks of coarse wax crayon. Sample the colors from the food photo. Let tiny flecks of cream paper show inside the forms. Use short opaque ivory strokes for highlights. Keep a clear silhouette and enough contrast to read as a small thumbnail on a dark background.
 >
 > Render one centered subject on a square canvas with a clear margin. Use true transparent alpha around the subject. Exclude captions, signatures, logos, handwritten words, decorative doodles, stars, hearts, sticker borders, background paper, photo panels and comparison layouts. Avoid smooth vector fills, airbrushed gradients and 3D rendering.
+
+## Dish plates
+
+[Transparent WebP plate assets](../../frontend/public/plates)
+
+Built-in ImageGen drew the six empty plates in a three-column sheet. The prompt requested evenly spaced, overhead, textured ceramics with empty centers and a transparent background. The designs are terracotta dots, midnight blue speckles, green vines on ivory, cherries and tulips on blush clay, buttercream with ochre and sage speckles, and a cobalt-lined porcelain flower. The sheet was cropped into individual 480-pixel transparent assets for the editor and menu.

@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"mime"
 	"net/http"
+	"strconv"
 
 	"github.com/kyxie/mynu/internal/model"
 	"github.com/kyxie/mynu/internal/service"
@@ -56,8 +59,8 @@ func (s *controller) addDish(w http.ResponseWriter, r *http.Request, u model.Use
 	s.saveDish(w, r, u, service.AddDish)
 }
 
-func (s *controller) renameDish(w http.ResponseWriter, r *http.Request, u model.User) {
-	s.saveDish(w, r, u, service.RenameDish)
+func (s *controller) editDish(w http.ResponseWriter, r *http.Request, u model.User) {
+	s.saveDish(w, r, u, service.EditDish)
 }
 
 func (s *controller) saveDish(w http.ResponseWriter, r *http.Request, u model.User, kind service.ChangeKind) {
@@ -66,9 +69,7 @@ func (s *controller) saveDish(w http.ResponseWriter, r *http.Request, u model.Us
 		writeError(w, err)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 6<<20)
-	if err := r.ParseMultipartForm(6 << 20); err != nil {
-		http.Error(w, "invalid-form", 400)
+	if !readPhotoForm(w, r) {
 		return
 	}
 	defer r.MultipartForm.RemoveAll()
@@ -78,18 +79,39 @@ func (s *controller) saveDish(w http.ResponseWriter, r *http.Request, u model.Us
 		return
 	}
 	change := service.MenuChange{Kind: kind, DishID: r.PathValue("id"), Name: name}
-	if kind == service.AddDish {
-		f, _, err := r.FormFile("photo")
-		if err != nil {
-			http.Error(w, "photo-required", 400)
+	if raw := r.PostFormValue("details"); raw != "" {
+		var details model.DishDetails
+		if err := json.Unmarshal([]byte(raw), &details); err != nil {
+			writeError(w, service.ErrInvalidDish)
 			return
 		}
-		defer f.Close()
-		photo, ok := readJPEG(w, f, 1920)
+		change.Details = &details
+	}
+	var ok bool
+	change.Photo, ok = optionalJPEG(w, r)
+	if !ok {
+		return
+	}
+	change.RemovePhoto = r.PostFormValue("removePhoto") == "1"
+	notes := r.MultipartForm.File["notePhoto"]
+	if len(notes) > service.MaxNotePhotos {
+		writeError(w, service.ErrInvalidDish)
+		return
+	}
+	for _, note := range notes {
+		file, err := note.Open()
+		if err != nil {
+			http.Error(w, "invalid-photo", 400)
+			return
+		}
+		photo, ok := readJPEG(w, file, 1920)
+		file.Close()
 		if !ok {
 			return
 		}
-		change.Photo = photo
+		change.NotePhotos = append(change.NotePhotos, photo)
+	}
+	if kind == service.AddDish {
 		change.Meal = model.Meal{Date: r.PostFormValue("date"), Slot: r.PostFormValue("slot")}
 	}
 	menu, err := s.app.ChangeMenu(menuID, u.ID, change)
@@ -105,10 +127,37 @@ func (s *controller) deleteDish(w http.ResponseWriter, r *http.Request, u model.
 
 func (s *controller) changeMeal(kind service.ChangeKind) func(http.ResponseWriter, *http.Request, model.User) {
 	return func(w http.ResponseWriter, r *http.Request, u model.User) {
-		menu, err := s.app.ChangeMenu(r.PathValue("menu"), u.ID, service.MenuChange{
+		menuID := r.PathValue("menu")
+		change := service.MenuChange{
 			Kind: kind, DishID: r.PathValue("id"),
 			Meal: model.Meal{Date: r.PathValue("date"), Slot: r.PathValue("slot")},
-		})
+		}
+		contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if kind == service.AddMeal && contentType == "multipart/form-data" {
+			if err := s.app.CheckMenuOwner(menuID, u.ID); err != nil {
+				writeError(w, err)
+				return
+			}
+			if !readPhotoForm(w, r) {
+				return
+			}
+			defer r.MultipartForm.RemoveAll()
+			var ok bool
+			change.Photo, ok = optionalJPEG(w, r)
+			if !ok {
+				return
+			}
+			change.RemovePhoto = r.PostFormValue("removePhoto") == "1"
+			if input := r.PostFormValue("eaten"); input != "" {
+				eaten, err := strconv.ParseBool(input)
+				if err != nil {
+					writeError(w, service.ErrInvalidMeal)
+					return
+				}
+				change.Eaten = &eaten
+			}
+		}
+		menu, err := s.app.ChangeMenu(menuID, u.ID, change)
 		writeResult(w, menu, err)
 	}
 }

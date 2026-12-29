@@ -29,6 +29,28 @@ func servePhoto(w http.ResponseWriter, r *http.Request, path string, err error) 
 	http.ServeFile(w, r, path)
 }
 
+func readPhotoForm(w http.ResponseWriter, r *http.Request) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 6<<20)
+	if err := r.ParseMultipartForm(6 << 20); err != nil {
+		http.Error(w, "invalid-form", 400)
+		return false
+	}
+	return true
+}
+
+func optionalJPEG(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	file, _, err := r.FormFile("photo")
+	if errors.Is(err, http.ErrMissingFile) {
+		return nil, true
+	}
+	if err != nil {
+		http.Error(w, "invalid-photo", 400)
+		return nil, false
+	}
+	defer file.Close()
+	return readJPEG(w, file, 1920)
+}
+
 func readJPEG(w http.ResponseWriter, f io.Reader, maxSize int) ([]byte, bool) {
 	photo, err := io.ReadAll(f)
 	cfg, decodeErr := jpeg.DecodeConfig(bytes.NewReader(photo))

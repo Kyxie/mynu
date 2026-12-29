@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 
 	"github.com/kyxie/mynu/internal/model"
 )
@@ -72,8 +73,8 @@ func (q Queries) LeaveMenu(menuID, userID string) error {
 	return err
 }
 
-func (q Queries) DishPhotos(id string) ([]string, error) {
-	rows, err := q.conn.Query("SELECT id FROM dishes WHERE menu_id = ?", id)
+func (q Queries) MenuPhotos(id string) ([]string, error) {
+	rows, err := q.conn.Query("SELECT photo_id FROM menu_photos WHERE menu_id = ? AND photo_id <> ''", id)
 	if err != nil {
 		return nil, err
 	}
@@ -87,38 +88,65 @@ func (q Queries) DeleteMenu(id string) error {
 
 func (q Queries) Menu(id string, includeMeals bool) (model.Menu, error) {
 	data := model.Menu{Meals: []model.Meal{}}
-	rows, err := q.conn.Query("SELECT id, name FROM dishes WHERE menu_id = ? ORDER BY rowid DESC", id)
+	rows, err := q.conn.Query(dishSelect+" WHERE d.menu_id = ? ORDER BY d.rowid DESC", id)
 	if err != nil {
 		return data, err
 	}
-	data.Dishes, err = collect(rows, func(r *sql.Rows, d *model.Dish) error { return r.Scan(&d.ID, &d.Name) })
+	data.Dishes, err = collect(rows, func(r *sql.Rows, d *model.Dish) error { return scanDish(r, d) })
 	if err != nil || !includeMeals {
 		return data, err
 	}
-	rows, err = q.conn.Query("SELECT date, slot, dish FROM meals WHERE menu_id = ? ORDER BY rowid", id)
+	rows, err = q.conn.Query(`SELECT m.date, m.slot, m.dish, COALESCE(p.eaten, 0), COALESCE(p.photo_id, '')
+		FROM meals m LEFT JOIN meal_details p USING (menu_id, date, slot, dish)
+		WHERE m.menu_id = ? ORDER BY m.rowid`, id)
 	if err != nil {
 		return data, err
 	}
-	data.Meals, err = collect(rows, func(r *sql.Rows, m *model.Meal) error { return r.Scan(&m.Date, &m.Slot, &m.Dish) })
+	data.Meals, err = collect(rows, func(r *sql.Rows, m *model.Meal) error {
+		return r.Scan(&m.Date, &m.Slot, &m.Dish, &m.Eaten, &m.Photo)
+	})
 	return data, err
 }
 
-func (q Queries) DishVisible(id, userID string) (bool, error) {
+const dishSelect = `SELECT d.id, d.name, COALESCE(p.cover_id, d.id), COALESCE(p.details, '{}')
+	FROM dishes d LEFT JOIN dish_details p ON p.dish_id = d.id`
+
+func scanDish(row interface{ Scan(...any) error }, dish *model.Dish) error {
+	var details string
+	if err := row.Scan(&dish.ID, &dish.Name, &dish.Cover, &details); err != nil {
+		return err
+	}
+	return json.Unmarshal([]byte(details), &dish.DishDetails)
+}
+
+func (q Queries) Dish(menuID, id string) (model.Dish, error) {
+	var dish model.Dish
+	err := scanDish(q.conn.QueryRow(dishSelect+" WHERE d.menu_id = ? AND d.id = ?", menuID, id), &dish)
+	return dish, err
+}
+
+func (q Queries) PhotoVisible(id, userID string) (bool, error) {
 	var visible bool
-	err := q.conn.QueryRow(`SELECT EXISTS(SELECT 1 FROM dishes d JOIN menus m ON m.id = d.menu_id
-		WHERE d.id = ? AND (m.owner = ? OR EXISTS (SELECT 1 FROM members WHERE menu_id = m.id AND user_id = ?)))`,
+	err := q.conn.QueryRow(`SELECT EXISTS(SELECT 1 FROM menu_photos p JOIN menus m ON m.id = p.menu_id
+		WHERE p.photo_id = ? AND (m.owner = ? OR (p.private = 0 AND EXISTS (
+			SELECT 1 FROM members WHERE menu_id = m.id AND user_id = ?))))`,
 		id, userID, userID).Scan(&visible)
 	return visible, err
 }
 
-func (q Queries) DishExists(menuID, id string) (bool, error) {
-	var exists bool
-	err := q.conn.QueryRow("SELECT EXISTS(SELECT 1 FROM dishes WHERE id = ? AND menu_id = ?)", id, menuID).Scan(&exists)
-	return exists, err
-}
-
 func (q Queries) InsertDish(menuID, id, name string) error {
 	_, err := q.conn.Exec("INSERT INTO dishes(id, menu_id, name) VALUES (?, ?, ?)", id, menuID, name)
+	return err
+}
+
+func (q Queries) SaveDishDetails(dish model.Dish) error {
+	details, err := json.Marshal(dish.DishDetails)
+	if err != nil {
+		return err
+	}
+	_, err = q.conn.Exec(`INSERT INTO dish_details (dish_id, cover_id, details) VALUES (?, ?, ?)
+		ON CONFLICT (dish_id) DO UPDATE SET cover_id = excluded.cover_id, details = excluded.details`,
+		dish.ID, dish.Cover, string(details))
 	return err
 }
 
@@ -141,6 +169,23 @@ func (q Queries) DeleteDish(id string) error {
 func (q Queries) AddMeal(menuID string, meal model.Meal) error {
 	_, err := q.conn.Exec("INSERT OR IGNORE INTO meals(menu_id, date, slot, dish) VALUES (?, ?, ?, ?)",
 		menuID, meal.Date, meal.Slot, meal.Dish)
+	return err
+}
+
+func (q Queries) MealDetails(menuID string, meal model.Meal) (model.Meal, error) {
+	err := q.conn.QueryRow(`SELECT eaten, photo_id FROM meal_details
+		WHERE menu_id = ? AND date = ? AND slot = ? AND dish = ?`, menuID, meal.Date, meal.Slot, meal.Dish).
+		Scan(&meal.Eaten, &meal.Photo)
+	if err == sql.ErrNoRows {
+		err = nil
+	}
+	return meal, err
+}
+
+func (q Queries) SaveMealDetails(menuID string, meal model.Meal) error {
+	_, err := q.conn.Exec(`INSERT INTO meal_details (menu_id, date, slot, dish, eaten, photo_id) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (menu_id, date, slot, dish) DO UPDATE SET eaten = excluded.eaten, photo_id = excluded.photo_id`,
+		menuID, meal.Date, meal.Slot, meal.Dish, meal.Eaten, meal.Photo)
 	return err
 }
 

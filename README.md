@@ -18,9 +18,15 @@ Open the profile card in Settings to change your name or avatar, sign out, or de
 
 **Manage menu** switches, creates, renames and deletes menus. Owners can invite people, then swipe a Members row left or tap it to revoke a pending invitation or remove a member. Members can use their own row to leave a shared menu. Deleting or leaving a menu removes it from the list. Users with no menus can create one or join an invitation from the home screen. Members can view the dishes and photos of the menu they joined. Every other menu is private until it is shared. The calendar is private to the owner of each menu.
 
+## Dishes and meals
+
+Add a dish by entering its name in the editor. Choose a plate and photo shape, set an optional cover, and add tags, ingredients, and notes with up to six photos. The menu shows each dish on its plate. Filter the menu by tag or search dish names, tags, and ingredients.
+
+Open a dish and choose a day and meal slot to add it to the calendar. Future entries show as planned and become eaten on their device-local calendar date. An owner can mark a plan as eaten early. Each meal entry can have its own optional photo. The calendar shows that meal's photo, and the dish cover stays on the menu and dish detail. Shared menu members can see dish details, covers, and note photos. Calendar entries and meal photos are visible to the owner.
+
 ## Planned features
 
-- **Dish illustrations.** Turn an uploaded meal photo into a hand-drawn illustration. Use the photo for the subject and the [pot artwork and dish prompt](docs/art/README.md#dish-photo-prompt) for the drawing style. Today the browser sends a resized JPEG to `POST /api/menus/{menu}/dishes` and Go stores it in `/photos`. Generation is pending. The model, processing location, and storage of generated images are open decisions.
+- **Dish illustrations.** Turn a selected photo into a hand-drawn dish cover. Use the photo for the subject and the [pot artwork and dish prompt](docs/art/README.md#dish-photo-prompt) for the drawing style. The model and processing location are open decisions.
 - **Dish requests.** Let a shared-menu member request a dish and let the menu owner schedule it.
 - **App icons.** The browser favicon and PWA installation icons are pending new artwork.
 
@@ -54,6 +60,6 @@ The Go backend runs in one process. `backend/main.go` wires the embedded PWA and
 
 Open the HTTPS origin and use Add to Home Screen on iOS or Install in a supporting desktop browser. Production caches the application shell. Menu data, uploads and meal changes require a connection.
 
-On phones, **Take a photo** opens a live view of the rear camera after the browser grants camera permission. The camera sheet can switch between front and rear cameras and turn on the continuous camera light when the browser and camera support it. Photos use the square framing of the circular viewfinder. If the camera is unavailable, choose an image from the photo library. On desktop, importing dishes opens the file picker directly. The browser converts photos to JPEG with a maximum long edge of 1600 pixels.
+On phones, adding a cover or meal photo offers the camera and photo library. **Take a photo** opens a live view of the rear camera after the browser grants permission. The camera sheet can switch between front and rear cameras and turn on the continuous camera light when supported. Photos use the square framing of the circular viewfinder. If camera access is unavailable, choose an image from the library. On desktop, adding photos opens the file picker directly. The browser converts photos to JPEG with a maximum long edge of 1600 pixels.
 
 A menu dish can appear in multiple meals. Remove its meal entries before deleting it. Dates follow the device's local calendar.

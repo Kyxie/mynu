@@ -15,8 +15,9 @@ import { Alert } from './components/ui/alert'
 import { Button } from './components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from './components/ui/drawer'
 import { Calendar } from './components/Calendar'
+import { DishDetail, DishEditor, DishGrid, MealEditor, MenuDishes } from './components/Dishes'
 import { PhotoCamera } from './components/PhotoCamera'
-import { PhotoPicker, PhotoReview, DishEditor, EmptyMenu, type Draft } from './components/Photos'
+import { PhotoPicker, EmptyMenu } from './components/Photos'
 import { Settings } from './components/Settings'
 import { Account } from './components/Account'
 import { AccountSettings } from './components/AccountSettings'
@@ -35,9 +36,20 @@ import {
   initialWeekStart,
   savePreference,
 } from './lib/preferences'
-import { preparePhoto, photoUrl, type Menu, type Slot, type Dish, type Meal } from './lib/menu'
+import {
+  dishDraft,
+  preparePhoto,
+  photoUrl,
+  type Menu,
+  type Slot,
+  type Dish,
+  type DishDraft,
+  type Meal,
+  type MealDraft,
+} from './lib/menu'
 
-type Panel = 'picker' | 'camera' | 'review' | 'choose' | 'edit'
+type Panel = 'picker' | 'camera' | 'choose' | 'edit' | 'detail' | 'meal'
+type PhotoDestination = 'cover' | 'meal'
 type SettingsPage =
   | '#settings'
   | '#settings/account'
@@ -173,37 +185,6 @@ function SortMenu({
   )
 }
 
-function DishGrid({
-  dishes,
-  choose,
-  selected = [],
-}: {
-  dishes: Dish[]
-  choose?: (dish: Dish) => void
-  selected?: string[]
-}) {
-  return (
-    <div className="dish-grid">
-      {dishes.map((dish) =>
-        !choose ? (
-          <article key={dish.id}>
-            <img loading="lazy" src={photoUrl(dish)} alt="" />
-            <span>{dish.name}</span>
-          </article>
-        ) : (
-          <button key={dish.id} disabled={selected.includes(dish.id)} onClick={() => choose(dish)}>
-            <img loading="lazy" src={photoUrl(dish)} alt="" />
-            <span>{dish.name}</span>
-            {selected.includes(dish.id) && (
-              <Check className="absolute top-2 right-2 rounded-full bg-primary p-1 text-background" />
-            )}
-          </button>
-        ),
-      )}
-    </div>
-  )
-}
-
 function Workspace({
   user,
   active,
@@ -249,17 +230,31 @@ function Workspace({
   const mealDay = todayView ? today : day
   const [alpha, sort] = useState(false)
   const [panel, open] = useState<Panel | null>(null)
-  const [edit, setEdit] = useState<Dish>()
+  const [dishId, setDishId] = useState<string>()
+  const [detailDay, setDetailDay] = useState(today)
+  const [editor, setEditor] = useState<DishDraft>()
   const [slot, setSlot] = useState<Slot>()
-  const [drafts, setDrafts] = useState<Draft[]>([])
+  const [createMeal, setCreateMeal] = useState<Pick<Meal, 'date' | 'slot'>>()
+  const [record, setRecord] = useState<MealDraft>()
+  const [recordFromDetail, setRecordFromDetail] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ErrorMessage>()
   const [loadError, setLoadError] = useState(false)
   const [mobile] = useState(() => window.matchMedia('(hover: none) and (pointer: coarse)').matches)
   const library = useRef<HTMLInputElement>(null)
+  const noteLibrary = useRef<HTMLInputElement>(null)
+  const photoDestination = useRef<PhotoDestination>('cover')
+  const photoUrls = useRef(new Set<string>())
   const avatar = useRef<HTMLButtonElement>(null)
   const menuScroll = useRef<number | null>(null)
   const loading = useRef<AbortController | null>(null)
+  const detailDish = menu.dishes.find((dish) => dish.id === dishId)
+  const mealDish = menu.dishes.find((dish) => dish.id === record?.dish)
+
+  useEffect(() => {
+    const urls = photoUrls.current
+    return () => urls.forEach((url) => URL.revokeObjectURL(url))
+  }, [])
 
   useLayoutEffect(() => {
     const root = document.documentElement
@@ -402,16 +397,42 @@ function Workspace({
     }
   }, [load])
 
+  function discardDrafts() {
+    photoUrls.current.forEach((url) => URL.revokeObjectURL(url))
+    photoUrls.current.clear()
+    setEditor(undefined)
+    setRecord(undefined)
+    setCreateMeal(undefined)
+  }
+
   function close() {
-    drafts.forEach((d) => URL.revokeObjectURL(d.url))
-    setDrafts([])
+    discardDrafts()
     setSlot(undefined)
-    setEdit(undefined)
+    setDishId(undefined)
     setError(undefined)
     open(null)
   }
 
-  async function mutate(action: () => Promise<void>) {
+  function backToDetail() {
+    discardDrafts()
+    setError(undefined)
+    open('detail')
+  }
+
+  function backFromPhotos() {
+    setError(undefined)
+    open(photoDestination.current === 'meal' ? 'meal' : 'edit')
+  }
+
+  function dismiss() {
+    if (busy) return
+    if (panel === 'camera' || panel === 'picker') backFromPhotos()
+    else if ((panel === 'edit' && detailDish) || (panel === 'meal' && recordFromDetail))
+      backToDetail()
+    else close()
+  }
+
+  async function mutate(action: () => Promise<void>, done = close) {
     if (busy) return
     loading.current?.abort()
     setBusy(true)
@@ -419,7 +440,7 @@ function Workspace({
     try {
       await action()
       setLoadError(false)
-      close()
+      done()
     } catch (e) {
       if (e instanceof RequestError) {
         if (e.status === 401) expired()
@@ -432,21 +453,36 @@ function Workspace({
     }
   }
 
-  async function pick(files: FileList | null) {
+  function draftPhoto(blob: Blob) {
+    const url = URL.createObjectURL(blob)
+    photoUrls.current.add(url)
+    return { url, blob }
+  }
+
+  function acceptPhoto(blob: Blob) {
+    const image = draftPhoto(blob)
+    if (photoDestination.current === 'meal' && record) {
+      setRecord({ ...record, image, eaten: true })
+    } else if (editor) {
+      setEditor({ ...editor, cover: image })
+    }
+    backFromPhotos()
+  }
+
+  async function pick(files: FileList | null, notes = false) {
     if (!files?.length || busy) return
-    const list = Array.from(files)
+    const list = Array.from(files).slice(0, notes ? 6 - (editor?.attachments.length ?? 0) : 1)
     setBusy(true)
     setError(undefined)
-    const items: Draft[] = []
     try {
-      for (const file of list) {
-        const blob = await preparePhoto(file)
-        items.push({ blob, url: URL.createObjectURL(blob), name: '' })
+      if (notes && editor) {
+        const blobs: Blob[] = []
+        for (const file of list) blobs.push(await preparePhoto(file, 960))
+        setEditor({ ...editor, attachments: [...editor.attachments, ...blobs.map(draftPhoto)] })
+      } else if (!notes && list[0]) {
+        acceptPhoto(await preparePhoto(list[0]))
       }
-      setDrafts(items)
-      open('review')
     } catch {
-      items.forEach((d) => URL.revokeObjectURL(d.url))
       setError('photoOpenFailed')
     } finally {
       setBusy(false)
@@ -457,47 +493,101 @@ function Workspace({
     if (!busy) library.current?.click()
   }
 
-  function addPhotos(mealSlot?: Slot) {
+  function choosePhoto(destination: PhotoDestination) {
     if (busy) return
-    setSlot(mealSlot)
+    photoDestination.current = destination
     setError(undefined)
     if (mobile) open('picker')
     else importPhotos()
   }
 
-  function takePhoto() {
-    if (busy) return
+  function editDish(dish?: Dish, meal?: Pick<Meal, 'date' | 'slot'>) {
+    setEditor(dishDraft(dish))
+    setDishId(dish?.id)
+    setCreateMeal(meal)
     setError(undefined)
-    open('camera')
+    open('edit')
   }
 
-  function reviewCapture(blob: Blob) {
-    setDrafts([{ blob, url: URL.createObjectURL(blob), name: '' }])
-    open('review')
+  function showDish(dish: Dish) {
+    setDishId(dish.id)
+    setDetailDay(today)
+    setError(undefined)
+    open('detail')
   }
 
-  async function mealChange({ date, slot, dish }: Meal, method: 'DELETE' | 'PUT') {
-    if (!endpoint) return
-    const data = await request<Menu>(`${endpoint}/meals/${date}/${slot}/${dish}`, method)
-    setMenu(data)
-  }
-
-  function savePhotos() {
-    if (!endpoint) return
-    void mutate(async () => {
-      for (const [i, d] of drafts.entries()) {
-        const form = new FormData()
-        form.append('name', d.name)
-        form.append('photo', d.blob, 'dish.jpg')
-        if (slot) {
-          form.append('date', dateKey(mealDay))
-          form.append('slot', slot)
-        }
-        setMenu(await request<Menu>(endpoint + '/dishes', 'POST', form))
-        URL.revokeObjectURL(d.url)
-        setDrafts(drafts.slice(i + 1))
-      }
+  function planMeal(dish: Dish, date: string, slot: Slot, fromDetail = false) {
+    const existing = menu.meals.find(
+      (meal) => meal.date === date && meal.slot === slot && meal.dish === dish.id,
+    )
+    setRecord({
+      date,
+      slot,
+      dish: dish.id,
+      eaten: existing?.eaten,
+      photo: existing?.photo,
+      image: existing?.photo ? { url: photoUrl(existing.photo) } : undefined,
     })
+    setRecordFromDetail(fromDetail)
+    setError(undefined)
+    open('meal')
+  }
+
+  function saveDish() {
+    if (!endpoint || !editor || !editor.name.trim()) return
+    void mutate(
+      async () => {
+        const { name, cover, attachments, shape, plate, tags, ingredients, notes } = editor
+        const form = new FormData()
+        form.append('name', name)
+        form.append(
+          'details',
+          JSON.stringify({
+            shape,
+            plate,
+            tags,
+            ingredients,
+            notes,
+            notePhotos: attachments.flatMap(({ id }) => (id ? [id] : [])),
+          }),
+        )
+        if (cover?.blob) form.append('photo', cover.blob, 'dish.jpg')
+        if (!cover && detailDish && detailDish.cover !== '') form.append('removePhoto', '1')
+        for (const photo of attachments) {
+          if (photo.blob) form.append('notePhoto', photo.blob, 'note.jpg')
+        }
+        if (createMeal) {
+          form.append('date', createMeal.date)
+          form.append('slot', createMeal.slot)
+        }
+        setMenu(
+          detailDish
+            ? await request<Menu>(endpoint + '/dishes/' + detailDish.id, 'PATCH', form)
+            : await request<Menu>(endpoint + '/dishes', 'POST', form),
+        )
+      },
+      detailDish ? backToDetail : close,
+    )
+  }
+
+  function saveMeal(remove = false) {
+    if (!endpoint || !record) return
+    const { date, slot, dish, eaten, photo, image } = record
+    void mutate(
+      async () => {
+        const path = `${endpoint}/meals/${date}/${slot}/${dish}`
+        if (remove) {
+          setMenu(await request<Menu>(path, 'DELETE'))
+          return
+        }
+        const form = new FormData()
+        form.append('eaten', String(Boolean(eaten)))
+        if (image?.blob) form.append('photo', image.blob, 'meal.jpg')
+        if (!image && photo) form.append('removePhoto', '1')
+        setMenu(await request<Menu>(path, 'PUT', form))
+      },
+      recordFromDetail ? backToDetail : close,
+    )
   }
 
   const dishes = alpha
@@ -637,10 +727,21 @@ function Workspace({
         type="file"
         ref={library}
         accept="image/*"
-        multiple
         aria-label={t.photoLibrary}
         onChange={(e) => {
           void pick(e.target.files)
+          e.target.value = ''
+        }}
+      />
+      <input
+        hidden
+        type="file"
+        ref={noteLibrary}
+        accept="image/*"
+        multiple
+        aria-label={t.addNotePhotos}
+        onChange={(e) => {
+          void pick(e.target.files, true)
           e.target.value = ''
         }}
       />
@@ -700,41 +801,18 @@ function Workspace({
                   setSlot(value)
                   open('choose')
                 } else {
-                  addPhotos(value)
+                  editDish(undefined, { date: dateKey(mealDay), slot: value })
                 }
               }}
-              remove={(meal) => void mutate(() => mealChange(meal, 'DELETE'))}
+              edit={(meal) => {
+                const dish = dishes.find((dish) => dish.id === meal.dish)
+                if (dish) planMeal(dish, meal.date, meal.slot)
+              }}
             />
           ) : dishes.length ? (
-            <DishGrid
-              dishes={dishes}
-              choose={
-                active.owner
-                  ? (dish) => {
-                      setEdit(dish)
-                      open('edit')
-                    }
-                  : undefined
-              }
-            />
+            <MenuDishes dishes={dishes} locale={locale} choose={showDish} />
           ) : active.owner ? (
-            <EmptyMenu
-              takePhoto={
-                mobile
-                  ? () => {
-                      if (busy) return
-                      setSlot(undefined)
-                      takePhoto()
-                    }
-                  : undefined
-              }
-              importPhotos={() => {
-                if (busy) return
-                setSlot(undefined)
-                importPhotos()
-              }}
-              locale={locale}
-            />
+            <EmptyMenu add={() => editDish()} locale={locale} />
           ) : (
             <Alert className="app-alert">{t.noDishes}</Alert>
           )}
@@ -749,40 +827,48 @@ function Workspace({
           setError(undefined)
           window.scrollTo(0, 0)
         }}
-        add={() => addPhotos()}
+        add={() => editDish()}
       />
-      <Drawer
-        open={!!panel}
-        onOpenChange={(show) => {
-          if (!show && !busy) close()
-        }}
-        dismissible={!busy}
-      >
+      <Drawer open={!!panel} onOpenChange={(show) => !show && dismiss()} dismissible={!busy}>
         <DrawerContent
-          className={panel === 'camera' ? 'camera-sheet' : undefined}
+          className={
+            panel === 'camera' ? 'camera-sheet' : panel === 'edit' ? 'dish-editor-sheet' : undefined
+          }
           closeLabel={panel === 'camera' && !busy ? t.closeCamera : undefined}
         >
           {panel === 'picker' && (
-            <PhotoPicker takePhoto={takePhoto} importPhotos={importPhotos} locale={locale} />
+            <PhotoPicker
+              takePhoto={() => open('camera')}
+              importPhotos={importPhotos}
+              locale={locale}
+            />
           )}
           {panel === 'camera' && (
-            <PhotoCamera locale={locale} onCapture={reviewCapture} importPhotos={importPhotos} />
+            <PhotoCamera locale={locale} onCapture={acceptPhoto} importPhotos={importPhotos} />
           )}
-          {panel === 'review' && (
-            <PhotoReview
+          {panel === 'edit' && editor && (
+            <DishEditor
               locale={locale}
-              drafts={drafts}
-              setDrafts={setDrafts}
-              save={savePhotos}
+              draft={editor}
+              editing={Boolean(detailDish)}
+              update={(value) => setEditor({ ...editor, ...value })}
+              addCover={() => choosePhoto('cover')}
+              addNotes={() => noteLibrary.current?.click()}
+              save={saveDish}
               busy={busy}
-              close={close}
+              message={message}
+              close={dismiss}
             />
           )}
           {panel === 'choose' && slot && (
             <>
               <div className="sheet-heading">
                 <DrawerTitle>{t.slots[slot]}</DrawerTitle>
-                <Button size="icon" aria-label={t.newDish} onClick={() => addPhotos(slot)}>
+                <Button
+                  size="icon"
+                  aria-label={t.newDish}
+                  onClick={() => editDish(undefined, { date: dateKey(mealDay), slot })}
+                >
                   <Plus />
                 </Button>
               </div>
@@ -791,34 +877,61 @@ function Workspace({
                 selected={menu.meals
                   .filter((m) => m.date === dateKey(mealDay) && m.slot === slot)
                   .map((m) => m.dish)}
-                choose={(dish) =>
-                  void mutate(() =>
-                    mealChange({ date: dateKey(mealDay), slot, dish: dish.id }, 'PUT'),
-                  )
-                }
+                choose={(dish) => planMeal(dish, dateKey(mealDay), slot)}
               />
             </>
           )}
-          {panel === 'edit' && edit && (
-            <DishEditor
+          {panel === 'detail' && detailDish && (
+            <DishDetail
+              key={detailDish.id}
+              dish={detailDish}
               locale={locale}
-              dish={edit}
+              day={detailDay}
+              today={today}
+              select={setDetailDay}
+              meals={menu.meals}
               busy={busy}
-              remove={() =>
-                void mutate(async () =>
-                  setMenu(await request<Menu>(endpoint + '/dishes/' + edit.id, 'DELETE')),
-                )
+              schedule={
+                active.owner
+                  ? (slot) => planMeal(detailDish, dateKey(detailDay), slot, true)
+                  : undefined
               }
-              save={(name) =>
-                void mutate(async () => {
-                  const form = new FormData()
-                  form.append('name', name)
-                  setMenu(await request<Menu>(endpoint + '/dishes/' + edit.id, 'PATCH', form))
-                })
+              edit={active.owner ? () => editDish(detailDish) : undefined}
+              remove={
+                active.owner
+                  ? () =>
+                      void mutate(async () =>
+                        setMenu(
+                          await request<Menu>(endpoint + '/dishes/' + detailDish.id, 'DELETE'),
+                        ),
+                      )
+                  : undefined
               }
             />
           )}
-          {message}
+          {panel === 'meal' && record && mealDish && (
+            <MealEditor
+              dish={mealDish}
+              draft={record}
+              today={dateKey(today)}
+              locale={locale}
+              busy={busy}
+              update={(value) => setRecord({ ...record, ...value })}
+              addPhoto={() => choosePhoto('meal')}
+              save={() => saveMeal()}
+              remove={
+                menu.meals.some(
+                  (meal) =>
+                    meal.date === record.date &&
+                    meal.slot === record.slot &&
+                    meal.dish === record.dish,
+                )
+                  ? () => saveMeal(true)
+                  : undefined
+              }
+            />
+          )}
+          {panel !== 'edit' && message}
         </DrawerContent>
       </Drawer>
     </>

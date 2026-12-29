@@ -40,7 +40,7 @@ func (s *Service) DishPhoto(id, userID string) (string, error) {
 	if !validID(id) {
 		return "", ErrPhotoNotFound
 	}
-	visible, err := s.db.DishVisible(id, userID)
+	visible, err := s.db.PhotoVisible(id, userID)
 	if err != nil {
 		return "", err
 	}

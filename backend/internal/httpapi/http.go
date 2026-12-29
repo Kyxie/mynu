@@ -54,7 +54,7 @@ func Handler(app *service.Service, authentication *auth.Service, assets fs.FS) h
 	mux.HandleFunc("POST /api/menus/{menu}/invitations/revoke", s.authenticated(s.revokeMenuInvitation))
 	mux.HandleFunc("GET /api/menus/{menu}", s.authenticated(s.menu))
 	mux.HandleFunc("POST /api/menus/{menu}/dishes", s.authenticated(s.addDish))
-	mux.HandleFunc("PATCH /api/menus/{menu}/dishes/{id}", s.authenticated(s.renameDish))
+	mux.HandleFunc("PATCH /api/menus/{menu}/dishes/{id}", s.authenticated(s.editDish))
 	mux.HandleFunc("DELETE /api/menus/{menu}/dishes/{id}", s.authenticated(s.deleteDish))
 	mux.HandleFunc("PUT /api/menus/{menu}/meals/{date}/{slot}/{id}", s.authenticated(s.changeMeal(service.AddMeal)))
 	mux.HandleFunc("DELETE /api/menus/{menu}/meals/{date}/{slot}/{id}", s.authenticated(s.changeMeal(service.RemoveMeal)))
@@ -111,7 +111,7 @@ func writeError(w http.ResponseWriter, err error) {
 	}
 	var status int
 	switch appError {
-	case service.ErrInvalidName, service.ErrInvalidMeal, service.ErrInvalidEmail:
+	case service.ErrInvalidName, service.ErrInvalidDish, service.ErrInvalidMeal, service.ErrInvalidEmail:
 		status = http.StatusBadRequest
 	case service.ErrSignInRequired:
 		status = http.StatusUnauthorized

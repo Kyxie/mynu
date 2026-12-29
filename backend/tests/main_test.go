@@ -8,13 +8,93 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/kyxie/mynu"
+	"github.com/kyxie/mynu/internal/model"
 )
 
 type dish struct {
 	ID, Name string
+}
+
+func TestDishDetailsAndMealPhotos(t *testing.T) {
+	photos := t.TempDir()
+	s, _, deliver := testStore(t, t.TempDir(), photos)
+	h := s.Handler()
+	admin := login(t, h, deliver, adminEmail)
+	prefix := "/api/menus/" + createTestMenu(t, h, admin, "Dinner")
+	dishes := prefix + "/dishes"
+	post := func(method, path string, fields map[string]string, uploads map[string][]byte, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		for key, value := range fields {
+			if err := writer.WriteField(key, value); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for key, value := range uploads {
+			part, err := writer.CreateFormFile(key, "photo.jpg")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := part.Write(value); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(method, path, &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		return send(t, h, req, admin, status)
+	}
+	jpegOfWidth := func(width int) []byte {
+		t.Helper()
+		var photo bytes.Buffer
+		if err := jpeg.Encode(&photo, image.NewRGBA(image.Rect(0, 0, width, 12)), nil); err != nil {
+			t.Fatal(err)
+		}
+		return photo.Bytes()
+	}
+	details := `{"shape":"flower","plate":"cherry","tags":["Main"],"ingredients":["Tomato"],"notes":"Simmer gently."}`
+	fields := map[string]string{"name": "Soup", "details": details}
+	created := decode[model.Menu](t, post("POST", dishes, fields, map[string][]byte{"notePhoto": jpegOfWidth(8)}, 200)).Dishes[0]
+	if created.Cover != "" || created.Shape != "flower" || created.Plate != "cherry" ||
+		created.Notes != "Simmer gently." || len(created.NotePhotos) != 1 || len(created.Tags) != 1 ||
+		len(created.Ingredients) != 1 {
+		t.Fatalf("incorrect dish: %+v", created)
+	}
+	call(t, h, "GET", "/api/photos/"+created.NotePhotos[0], nil, admin, 200)
+	coverBytes, mealBytes := jpegOfWidth(18), jpegOfWidth(31)
+	dishPath := dishes + "/" + created.ID
+	firstMeal := prefix + "/meals/2027-01-05/dinner/" + created.ID
+	secondMeal := prefix + "/meals/2027-01-06/dinner/" + created.ID
+	call(t, h, "PUT", secondMeal, nil, admin, 200)
+	data := decode[model.Menu](t, post("PUT", firstMeal, map[string]string{"eaten": "true"}, map[string][]byte{"photo": mealBytes}, 200))
+	if len(data.Meals) != 2 || data.Meals[0].Eaten || data.Meals[0].Photo != "" || !data.Meals[1].Eaten || data.Meals[1].Photo == "" {
+		t.Fatalf("incorrect separate meal records: %+v", data.Meals)
+	}
+	mealPhoto := data.Meals[1].Photo
+	edited := decode[model.Menu](t, post("PATCH", dishPath, map[string]string{"name": "Tomato soup"}, map[string][]byte{"photo": coverBytes}, 200)).Dishes[0]
+	if edited.Cover == "" || edited.Cover == mealPhoto || edited.NotePhotos[0] != created.NotePhotos[0] {
+		t.Fatalf("incorrect cover or note photos after edit: %+v", edited)
+	}
+	if got := call(t, h, "GET", "/api/photos/"+mealPhoto, nil, admin, 200).Body.Bytes(); !bytes.Equal(got, mealBytes) {
+		t.Fatal("cover edit changed the meal photo")
+	}
+	if got := call(t, h, "GET", "/api/photos/"+edited.Cover, nil, admin, 200).Body.Bytes(); !bytes.Equal(got, coverBytes) {
+		t.Fatal("cover photo does not match the upload")
+	}
+	post("PATCH", dishPath, map[string]string{"name": "Soup", "details": `{"notePhotos":["` + mealPhoto + `"]}`}, nil, 400)
+	call(t, h, "DELETE", firstMeal, nil, admin, 200)
+	call(t, h, "DELETE", secondMeal, nil, admin, 200)
+	call(t, h, "DELETE", dishPath, nil, admin, 200)
+	if entries, err := os.ReadDir(photos); err != nil || len(entries) != 0 {
+		t.Fatalf("deleted dish and meals left photos: %v (%v)", entries, err)
+	}
 }
 
 type meal struct {

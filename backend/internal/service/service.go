@@ -32,6 +32,7 @@ const (
 	ErrDishInUse          Error = "dish-in-use"
 	ErrPhotoNotFound      Error = "photo-not-found"
 	ErrInvalidName        Error = "invalid-name"
+	ErrInvalidDish        Error = "invalid-dish"
 	ErrInvalidMeal        Error = "invalid-meal"
 	ErrInvalidEmail       Error = "invalid-email"
 	ErrSignInRequired     Error = "sign-in-required"

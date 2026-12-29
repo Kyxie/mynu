@@ -1,6 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { calendarDate, dateKey, monthGrid, moveMonth } from '../src/lib/dates.ts'
+import { mealEaten, type Meal } from '../src/lib/menu.ts'
+
+test('a planned meal becomes eaten on its local date or when marked early', () => {
+  const meal: Meal = { date: '2027-01-01', slot: 'dinner', dish: 'soup' }
+  assert.equal(mealEaten(meal, '2026-12-31'), false)
+  assert.equal(mealEaten(meal, '2027-01-01'), true)
+  assert.equal(mealEaten(meal, '2027-01-02'), true)
+  assert.equal(mealEaten({ ...meal, eaten: true }, '2026-12-31'), true)
+})
 
 test('December 2026 includes Mondays first and the next January', () => {
   const days = monthGrid(new Date(2026, 11, 27)).map(dateKey)

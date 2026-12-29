@@ -51,7 +51,8 @@ func (q Queries) SetAvatar(userID, photoID string) error {
 }
 
 func (q Queries) AccountPhotos(userID string) ([]string, error) {
-	rows, err := q.conn.Query(`SELECT dishes.id FROM dishes JOIN menus ON menus.id = dishes.menu_id WHERE menus.owner = ?
+	rows, err := q.conn.Query(`SELECT p.photo_id FROM menu_photos p JOIN menus ON menus.id = p.menu_id
+		WHERE menus.owner = ? AND p.photo_id <> ''
 		UNION ALL SELECT photo_id FROM avatars WHERE user_id = ?`, userID, userID)
 	if err != nil {
 		return nil, err

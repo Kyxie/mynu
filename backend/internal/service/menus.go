@@ -86,7 +86,7 @@ func (s *Service) DeleteMenu(id, owner string) error {
 	if _, err := tx.OwnedMenuName(id, owner); err != nil {
 		return menuError(err)
 	}
-	photos, err := tx.DishPhotos(id)
+	photos, err := tx.MenuPhotos(id)
 	if err != nil {
 		return err
 	}
@@ -119,18 +119,22 @@ type ChangeKind int
 
 const (
 	AddDish ChangeKind = iota + 1
-	RenameDish
+	EditDish
 	DeleteDish
 	AddMeal
 	RemoveMeal
 )
 
 type MenuChange struct {
-	Kind   ChangeKind
-	DishID string
-	Name   string
-	Photo  []byte
-	Meal   model.Meal
+	Kind        ChangeKind
+	DishID      string
+	Name        string
+	Details     *model.DishDetails
+	Photo       []byte
+	RemovePhoto bool
+	NotePhotos  [][]byte
+	Meal        model.Meal
+	Eaten       *bool
 }
 
 func (s *Service) ChangeMenu(id, owner string, change MenuChange) (model.Menu, error) {
@@ -145,50 +149,73 @@ func (s *Service) ChangeMenu(id, owner string, change MenuChange) (model.Menu, e
 	if _, err := tx.OwnedMenuName(id, owner); err != nil {
 		return model.Menu{}, menuError(err)
 	}
-	dishID := change.DishID
-	if change.Kind != AddDish {
-		exists, err := tx.DishExists(id, dishID)
+	var dish model.Dish
+	if change.Kind == AddDish {
+		dish.ID = newID()
+	} else {
+		dish, err = tx.Dish(id, change.DishID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return model.Menu{}, ErrDishNotFound
+		}
 		if err != nil {
 			return model.Menu{}, err
 		}
-		if !exists {
-			return model.Menu{}, ErrDishNotFound
-		}
 	}
 	meal := change.Meal
-	meal.Dish = dishID
+	meal.Dish = dish.ID
 	hasMeal := meal.Date != "" || meal.Slot != ""
 	if (hasMeal || change.Kind == AddMeal || change.Kind == RemoveMeal) && !meal.Valid() {
 		return model.Menu{}, ErrInvalidMeal
 	}
-	var created bool
+	var created, retired []string
+	committed := false
+	defer func() {
+		photos := created
+		if committed {
+			photos = retired
+		}
+		for _, photo := range photos {
+			if photo != "" {
+				s.removePhoto(photo)
+			}
+		}
+	}()
+	writePhoto := func(id string, photo []byte) error {
+		if err := s.writePhoto(id, photo); err != nil {
+			return err
+		}
+		created = append(created, id)
+		return nil
+	}
 	switch change.Kind {
-	case AddDish:
-		dishID = newID()
-		err = tx.InsertDish(id, dishID, change.Name)
-		if err == nil && hasMeal {
-			meal.Dish = dishID
+	case AddDish, EditDish:
+		retired, err = change.saveDish(tx, id, dish, writePhoto)
+		if err == nil && change.Kind == AddDish && hasMeal {
 			err = tx.AddMeal(id, meal)
 		}
-		if err == nil {
-			err = s.writePhoto(dishID, change.Photo)
-			created = err == nil
-		}
-	case RenameDish:
-		err = tx.RenameDish(dishID, change.Name)
 	case DeleteDish:
 		var inUse bool
-		inUse, err = tx.DishInUse(id, dishID)
+		inUse, err = tx.DishInUse(id, dish.ID)
 		if err == nil && inUse {
 			return model.Menu{}, ErrDishInUse
 		}
 		if err == nil {
-			err = tx.DeleteDish(dishID)
+			retired = append(dish.NotePhotos, dish.Cover)
+			err = tx.DeleteDish(dish.ID)
 		}
 	case AddMeal:
 		err = tx.AddMeal(id, meal)
+		if err == nil && (change.Photo != nil || change.Eaten != nil || change.RemovePhoto) {
+			var replaced string
+			replaced, err = change.saveMealDetails(tx, id, meal, writePhoto)
+			retired = append(retired, replaced)
+		}
 	case RemoveMeal:
-		err = tx.RemoveMeal(id, meal)
+		meal, err = tx.MealDetails(id, meal)
+		if err == nil {
+			retired = append(retired, meal.Photo)
+			err = tx.RemoveMeal(id, meal)
+		}
 	default:
 		err = errors.New("unknown menu change")
 	}
@@ -199,14 +226,6 @@ func (s *Service) ChangeMenu(id, owner string, change MenuChange) (model.Menu, e
 	if err == nil {
 		err = tx.Commit()
 	}
-	if err != nil {
-		if created {
-			s.removePhoto(dishID)
-		}
-		return model.Menu{}, err
-	}
-	if change.Kind == DeleteDish {
-		s.removePhoto(dishID)
-	}
-	return data, nil
+	committed = err == nil
+	return data, err
 }

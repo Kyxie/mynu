@@ -18,14 +18,27 @@ type DirectoryAccount struct {
 }
 
 type Dish struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Cover string `json:"cover"`
+	DishDetails
+}
+
+type DishDetails struct {
+	Shape       string   `json:"shape,omitempty"`
+	Plate       string   `json:"plate,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	Ingredients []string `json:"ingredients,omitempty"`
+	Notes       string   `json:"notes,omitempty"`
+	NotePhotos  []string `json:"notePhotos,omitempty"`
 }
 
 type Meal struct {
-	Date string `json:"date"`
-	Slot string `json:"slot"`
-	Dish string `json:"dish"`
+	Date  string `json:"date"`
+	Slot  string `json:"slot"`
+	Dish  string `json:"dish"`
+	Eaten bool   `json:"eaten,omitempty"`
+	Photo string `json:"photo,omitempty"`
 }
 
 func (m Meal) Valid() bool {

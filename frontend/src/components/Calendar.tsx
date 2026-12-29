@@ -1,16 +1,16 @@
 import { useId, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
+import { CalendarClock, ChevronLeft, ChevronRight, Plus, Utensils } from 'lucide-react'
 import { Button } from './ui/button'
 import { dateKey, monthGrid, moveMonth, type WeekStart } from '@/lib/dates'
 import { messages, type Locale } from '@/lib/locale'
-import { photoUrl, slots, type Menu, type Slot, type Meal } from '@/lib/menu'
+import { mealEaten, photoUrl, slots, type Menu, type Slot, type Meal } from '@/lib/menu'
 
 type MealProps = {
   locale: Locale
   day: Date
   menu: Menu
   add: (slot: Slot) => void
-  remove: (meal: Meal) => void
+  edit: (meal: Meal) => void
   busy: boolean
 }
 
@@ -36,10 +36,10 @@ export function Calendar({ todayView, weekStart, today, select, ...meals }: Prop
     <div className="calendar-flip" data-today={todayView}>
       <div className="calendar-face calendar" inert={todayView}>
         <CalendarGrid {...meals} weekStart={weekStart} today={today} select={select} />
-        <Meals {...meals} />
+        <Meals {...meals} today={today} />
       </div>
       <div className="calendar-face today-face" inert={!todayView}>
-        <Meals {...meals} day={today} todayView />
+        <Meals {...meals} day={today} today={today} todayView />
       </div>
     </div>
   )
@@ -216,14 +216,16 @@ function CalendarGrid({ locale, weekStart, day, today, select, menu }: GridProps
 function Meals({
   locale,
   day,
+  today,
   menu,
   add,
-  remove,
+  edit,
   busy,
   todayView,
-}: MealProps & { todayView?: boolean }) {
+}: MealProps & { today: Date; todayView?: boolean }) {
   const t = messages[locale]
   const selected = dateKey(day)
+  const todayKey = dateKey(today)
   const meals = menu.meals.filter((meal) => meal.date === selected)
   if (todayView && !meals.length) {
     return (
@@ -254,21 +256,29 @@ function Meals({
           {meals
             .filter((meal) => meal.slot === slot)
             .map((meal) => {
-              const dish = dishes.get(meal.dish)!
+              const dish = dishes.get(meal.dish)
+              if (!dish) return null
+              const eaten = mealEaten(meal, todayKey)
               return (
-                <div className="meal" key={meal.dish}>
-                  <img src={photoUrl(dish)} alt="" />
-                  <span>{dish.name}</span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    disabled={busy}
-                    aria-label={t.removeFromSlot(dish.name, t.slots[slot])}
-                    onClick={() => remove(meal)}
-                  >
-                    <Minus size={18} />
-                  </Button>
-                </div>
+                <button
+                  type="button"
+                  className="meal"
+                  key={meal.dish}
+                  disabled={busy}
+                  onClick={() => edit(meal)}
+                >
+                  {meal.photo && eaten ? (
+                    <img src={photoUrl(meal.photo)} alt="" />
+                  ) : (
+                    <span className="meal-placeholder">
+                      {eaten ? <Utensils size={20} /> : <CalendarClock size={20} />}
+                    </span>
+                  )}
+                  <span className="meal-label">
+                    <strong>{dish.name}</strong>
+                    <small>{eaten ? t.eatenMeal : t.plannedMeal}</small>
+                  </span>
+                </button>
               )
             })}
         </section>

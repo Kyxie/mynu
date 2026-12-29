@@ -303,6 +303,11 @@ func TestInvitationsAndMenuPrivacy(t *testing.T) {
 		t.Fatal("member cannot see the shared menu membership")
 	}
 	call(t, h, "GET", "/api/photos/"+publicDish.ID, nil, guest, 200)
+	mealPath := sharedPath + "/meals/2026-12-29/dinner/" + publicDish.ID
+	privateMeal := decode[struct{ Meals []struct{ Photo string } }](t,
+		send(t, h, form(t, "PUT", mealPath, "", jpegBytes.Bytes()), admin, 200)).Meals[0]
+	call(t, h, "GET", "/api/photos/"+privateMeal.Photo, nil, admin, 200)
+	call(t, h, "GET", "/api/photos/"+privateMeal.Photo, nil, guest, 404)
 	call(t, h, "GET", "/api/photos/"+privateDish.ID, nil, guest, 404)
 	call(t, h, "GET", privatePath, nil, guest, 404)
 	call(t, h, "GET", guestPath, nil, admin, 404)
