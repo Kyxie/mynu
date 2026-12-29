@@ -1,11 +1,12 @@
 import type { WeekStart } from './dates'
 
-export const themes = ['system', 'cream', 'brown', 'monochrome', 'white', 'black'] as const
-export type Theme = (typeof themes)[number]
+export const themes = ['cream', 'brown', 'white', 'black', 'blue', 'green'] as const
+export type Theme = (typeof themes)[number] | 'system' | 'monochrome'
 
 export function initialTheme(): Theme {
   try {
     const saved = localStorage.getItem('mynu.theme')
+    if (saved === 'system' || saved === 'monochrome') return saved
     return themes.find((theme) => theme === saved) ?? 'brown'
   } catch {
     return 'brown'
