@@ -9,8 +9,15 @@ export const DrawerClose = DrawerPrimitive.Close
 export function DrawerContent({
   className,
   children,
+  closeLabel,
   ...props
-}: ComponentProps<typeof DrawerPrimitive.Content>) {
+}: ComponentProps<typeof DrawerPrimitive.Content> & { closeLabel?: string }) {
+  const handle = (
+    <span
+      aria-hidden
+      className="mx-auto my-3 block h-[5px] w-9 shrink-0 rounded-full bg-[var(--theme-outline)]"
+    />
+  )
   return (
     <DrawerPrimitive.Portal>
       <DrawerPrimitive.Overlay className="fixed inset-0 z-40 bg-black/60" />
@@ -23,10 +30,17 @@ export function DrawerContent({
         )}
         {...props}
       >
-        <div
-          aria-hidden
-          className="mx-auto my-3 h-[5px] w-9 shrink-0 rounded-full bg-[var(--theme-outline)]"
-        />
+        {closeLabel ? (
+          <DrawerPrimitive.Close
+            type="button"
+            className="mx-auto w-16 shrink-0 rounded-full focus-visible:outline-offset-0"
+            aria-label={closeLabel}
+          >
+            {handle}
+          </DrawerPrimitive.Close>
+        ) : (
+          handle
+        )}
         <div className="overflow-y-auto overscroll-contain px-5">{children}</div>
       </DrawerPrimitive.Content>
     </DrawerPrimitive.Portal>

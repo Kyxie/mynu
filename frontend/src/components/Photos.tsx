@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react'
+import { useState } from 'react'
 import { Camera, Check, ImagePlus, Trash2, X } from 'lucide-react'
 import { Button } from './ui/button'
 import { DrawerTitle } from './ui/drawer'
@@ -8,43 +8,39 @@ import { photoUrl, type Dish } from '@/lib/menu'
 export type Draft = { url: string; blob: Blob; name: string }
 type Sources = {
   locale: Locale
-  camera: RefObject<HTMLInputElement | null>
-  library: RefObject<HTMLInputElement | null>
+  takePhoto?: () => void
+  importPhotos: () => void
 }
 
-export function EmptyMenu({ locale, camera, library }: Sources) {
+export function EmptyMenu({ locale, takePhoto, importPhotos }: Sources) {
   const t = messages[locale]
   return (
     <div className="empty-menu">
       <img className="artwork" src="/steaming-pot.webp" width="160" height="160" alt="" />
       <h2>{t.firstDish}</h2>
-      <Button onClick={() => camera.current?.click()}>{t.takePhoto}</Button>
-      <Button variant="outline" onClick={() => library.current?.click()}>
-        {t.importPhotos}
+      {takePhoto && <Button onClick={takePhoto}>{t.takePhoto}</Button>}
+      <Button variant={takePhoto ? 'outline' : 'default'} onClick={importPhotos}>
+        {takePhoto ? t.importPhotos : t.choosePhotos}
       </Button>
     </div>
   )
 }
 
-export function PhotoPicker({ locale, camera, library }: Sources) {
+export function PhotoPicker({ locale, takePhoto, importPhotos }: Sources) {
   const t = messages[locale]
   return (
     <>
       <div className="sheet-heading">
         <DrawerTitle>{t.addDishes}</DrawerTitle>
-        <button className="text-primary" onClick={() => library.current?.click()}>
+        <button className="text-primary" onClick={importPhotos}>
           {t.allPhotos}
         </button>
       </div>
       <div className="photo-grid">
-        <button className="camera" aria-label={t.takePhoto} onClick={() => camera.current?.click()}>
+        <button className="camera" aria-label={t.takePhoto} onClick={takePhoto}>
           <Camera size={22} />
         </button>
-        <button
-          className="library"
-          aria-label={t.choosePhotos}
-          onClick={() => library.current?.click()}
-        >
+        <button className="library" aria-label={t.choosePhotos} onClick={importPhotos}>
           <span />
           <span>
             <ImagePlus size={22} />

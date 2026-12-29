@@ -52,6 +52,8 @@ The Go backend runs in one process. `backend/main.go` wires the embedded PWA and
 4. Run `just up`. Point the HTTPS reverse proxy at `127.0.0.1:3080` by default. Set `MYNU_BIND` or `MYNU_PORT` only to override this address. Forward the original Host header, allow uploads of 6 MiB per request, and bypass any proxy cache for `/api/`. Recipients must be able to reach the app's login and invitation page.
 5. Open Mynu and log in with the email code for `MYNU_ADMIN_EMAIL`. When initializing the administrator account, Mynu imports any existing `/data/menu.json` into the administrator's default menu and uses the existing photo files. Keep the source file as an upgrade backup.
 
-Open the HTTPS origin and use Add to Home Screen on iOS or Install in a supporting desktop browser. Production caches the application shell. Menu data, uploads and meal changes require a connection. Camera and library access use the system picker. The browser converts selected images to JPEG with a maximum long edge of 1600 pixels.
+Open the HTTPS origin and use Add to Home Screen on iOS or Install in a supporting desktop browser. Production caches the application shell. Menu data, uploads and meal changes require a connection.
+
+On phones, **Take a photo** opens a live view of the rear camera after the browser grants camera permission. The camera sheet can switch between front and rear cameras and turn on the continuous camera light when the browser and camera support it. Photos use the square framing of the circular viewfinder. If the camera is unavailable, choose an image from the photo library. On desktop, importing dishes opens the file picker directly. The browser converts photos to JPEG with a maximum long edge of 1600 pixels.
 
 A menu dish can appear in multiple meals. Remove its meal entries before deleting it. Dates follow the device's local calendar.

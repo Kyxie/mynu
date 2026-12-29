@@ -15,6 +15,7 @@ import { Alert } from './components/ui/alert'
 import { Button } from './components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from './components/ui/drawer'
 import { Calendar } from './components/Calendar'
+import { PhotoCamera } from './components/PhotoCamera'
 import { PhotoPicker, PhotoReview, DishEditor, EmptyMenu, type Draft } from './components/Photos'
 import { Settings } from './components/Settings'
 import { Account } from './components/Account'
@@ -36,7 +37,7 @@ import {
 } from './lib/preferences'
 import { preparePhoto, photoUrl, type Menu, type Slot, type Dish, type Meal } from './lib/menu'
 
-type Panel = 'picker' | 'review' | 'choose' | 'edit'
+type Panel = 'picker' | 'camera' | 'review' | 'choose' | 'edit'
 type SettingsPage =
   | '#settings'
   | '#settings/account'
@@ -254,7 +255,7 @@ function Workspace({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ErrorMessage>()
   const [loadError, setLoadError] = useState(false)
-  const camera = useRef<HTMLInputElement>(null)
+  const [mobile] = useState(() => window.matchMedia('(hover: none) and (pointer: coarse)').matches)
   const library = useRef<HTMLInputElement>(null)
   const avatar = useRef<HTMLButtonElement>(null)
   const menuScroll = useRef<number | null>(null)
@@ -452,6 +453,29 @@ function Workspace({
     }
   }
 
+  function importPhotos() {
+    if (!busy) library.current?.click()
+  }
+
+  function addPhotos(mealSlot?: Slot) {
+    if (busy) return
+    setSlot(mealSlot)
+    setError(undefined)
+    if (mobile) open('picker')
+    else importPhotos()
+  }
+
+  function takePhoto() {
+    if (busy) return
+    setError(undefined)
+    open('camera')
+  }
+
+  function reviewCapture(blob: Blob) {
+    setDrafts([{ blob, url: URL.createObjectURL(blob), name: '' }])
+    open('review')
+  }
+
   async function mealChange({ date, slot, dish }: Meal, method: 'DELETE' | 'PUT') {
     if (!endpoint) return
     const data = await request<Menu>(`${endpoint}/meals/${date}/${slot}/${dish}`, method)
@@ -611,18 +635,6 @@ function Workspace({
       <input
         hidden
         type="file"
-        ref={camera}
-        accept="image/*"
-        capture="environment"
-        aria-label={t.camera}
-        onChange={(e) => {
-          void pick(e.target.files)
-          e.target.value = ''
-        }}
-      />
-      <input
-        hidden
-        type="file"
         ref={library}
         accept="image/*"
         multiple
@@ -684,8 +696,12 @@ function Workspace({
               menu={menu}
               busy={busy}
               add={(value) => {
-                setSlot(value)
-                open(dishes.length ? 'choose' : 'picker')
+                if (dishes.length) {
+                  setSlot(value)
+                  open('choose')
+                } else {
+                  addPhotos(value)
+                }
               }}
               remove={(meal) => void mutate(() => mealChange(meal, 'DELETE'))}
             />
@@ -702,7 +718,23 @@ function Workspace({
               }
             />
           ) : active.owner ? (
-            <EmptyMenu camera={camera} library={library} locale={locale} />
+            <EmptyMenu
+              takePhoto={
+                mobile
+                  ? () => {
+                      if (busy) return
+                      setSlot(undefined)
+                      takePhoto()
+                    }
+                  : undefined
+              }
+              importPhotos={() => {
+                if (busy) return
+                setSlot(undefined)
+                importPhotos()
+              }}
+              locale={locale}
+            />
           ) : (
             <Alert className="app-alert">{t.noDishes}</Alert>
           )}
@@ -717,7 +749,7 @@ function Workspace({
           setError(undefined)
           window.scrollTo(0, 0)
         }}
-        add={() => open('picker')}
+        add={() => addPhotos()}
       />
       <Drawer
         open={!!panel}
@@ -726,8 +758,16 @@ function Workspace({
         }}
         dismissible={!busy}
       >
-        <DrawerContent>
-          {panel === 'picker' && <PhotoPicker camera={camera} library={library} locale={locale} />}
+        <DrawerContent
+          className={panel === 'camera' ? 'camera-sheet' : undefined}
+          closeLabel={panel === 'camera' && !busy ? t.closeCamera : undefined}
+        >
+          {panel === 'picker' && (
+            <PhotoPicker takePhoto={takePhoto} importPhotos={importPhotos} locale={locale} />
+          )}
+          {panel === 'camera' && (
+            <PhotoCamera locale={locale} onCapture={reviewCapture} importPhotos={importPhotos} />
+          )}
           {panel === 'review' && (
             <PhotoReview
               locale={locale}
@@ -742,7 +782,7 @@ function Workspace({
             <>
               <div className="sheet-heading">
                 <DrawerTitle>{t.slots[slot]}</DrawerTitle>
-                <Button size="icon" aria-label={t.newDish} onClick={() => open('picker')}>
+                <Button size="icon" aria-label={t.newDish} onClick={() => addPhotos(slot)}>
                   <Plus />
                 </Button>
               </div>
