@@ -1,15 +1,21 @@
 # Mynu
 
-Mynu is a mobile-first photo menu and meal calendar for a single household. React, TypeScript, Tailwind and shadcn/ui run in the browser. One Go binary serves both the PWA and its API.
+Mynu is a mobile-first photo menu and meal calendar for invited users and shared menus. React, TypeScript, Tailwind and shadcn/ui run in the browser. One Go binary serves both the PWA and its API.
 
 Open the avatar to find Settings. Under Personalization, choose an appearance, set Monday or Sunday as the first day of the week, and switch between English and Simplified Chinese. The app remembers these choices on the device.
 
 The Notifications switch saves a per-device preference and asks for system permission when first enabled. Web Push subscriptions and delivery are pending.
 
+## Accounts and shared menus
+
+Mynu uses email links for sign-in. The configured administrator can invite someone from Settings or invite them directly to a menu they own. A menu owner can invite an existing user or an email the administrator has already invited. On first use, the invited person opens the email link, enters their name and creates an account. A menu invitation adds them to that menu. Signed-in users can also accept pending invitations under **Settings → Join a shared menu**.
+
+**Manage menu** switches, creates, renames and deletes menus. Owners can invite and remove members. Deleting the last menu you own creates a fresh default menu. Members can view the dishes and photos of the menu they joined. Every other menu is private until it is shared. The calendar is private to the owner of each menu.
+
 ## Planned features
 
-- **Dish illustrations.** Turn an uploaded meal photo into a hand-drawn illustration. Use the photo for the subject and the [pot artwork and dish prompt](docs/art/README.md#dish-photo-prompt) for the drawing style. Today the browser sends a resized JPEG to `POST /api/dishes` and Go stores it in `/photos`. Generation is pending. The model, processing location, and storage of generated images are open decisions.
-- **Sign-in and shared menus.** Replace the placeholder avatar with a signed-in profile. Two partners will share a menu so one can maintain the dishes and the other can request what to eat. The current API has no accounts or dish requests. Authentication, pairing, and how a request becomes a calendar entry remain open.
+- **Dish illustrations.** Turn an uploaded meal photo into a hand-drawn illustration. Use the photo for the subject and the [pot artwork and dish prompt](docs/art/README.md#dish-photo-prompt) for the drawing style. Today the browser sends a resized JPEG to `POST /api/menus/{menu}/dishes` and Go stores it in `/photos`. Generation is pending. The model, processing location, and storage of generated images are open decisions.
+- **Dish requests.** Let a shared-menu member request a dish and let the menu owner schedule it.
 - **App icons.** The browser favicon and PWA installation icons are pending new artwork. The header uses a generic profile placeholder.
 
 ## Development
@@ -26,14 +32,15 @@ Use Docker Compose with `watch` and `restart` support, just, Node from `.nvmrc`,
 | `just up` / `just down` | Pull and run the published image or stop the deployment.                                                  |
 | `just clean`            | Delete development containers, development data, caches and the local image.                              |
 
-Development data uses separate Docker volumes. To try the local production build with disposable data, run `docker run --rm -p 127.0.0.1:3080:8080 mynu:local`.
+Copy `.env.example` to `.env` and set `MYNU_ADMIN_EMAIL`, `MYNU_MAIL_FROM`, and `RESEND_API_KEY`. Run `just dev`, open http://localhost:5173, and request a sign-in link for the configured admin email. Development sends real emails through Resend and the links open on the computer running Vite. Vite proxies the API through http://127.0.0.1:8181. The development database and photos live in their own Docker volumes, mounted at `/data` and `/photos`.
 
 ## Deployment on the N100
 
 1. The owner runs `just release`, `just minor` or `just major` to push the branch and a semantic version tag. The first patch is `v0.0.1`. GitHub Actions verifies and publishes amd64 and arm64 images to GHCR. Make the package public for anonymous pulls or sign in on the N100 with `read:packages`.
-2. Copy `.env.example` to `.env`. Set `MYNU_PHOTOS` to a dedicated HDD directory. The named `data` volume stores `menu.json` on Docker's SSD storage. Back up both together while stopped.
-3. Run `just up`. By default the server listens on the host at `127.0.0.1:3080`. Configure `MYNU_BIND` and `MYNU_PORT` for a different local address.
-4. Keep access private. **There is no application login. Anyone with access can view and change every dish and meal.** Before exposing `menu.kyxie.me`, protect the entire origin, including `/api/`, with authentication at the HTTPS reverse proxy. Forward the original Host header. Allow uploads of 6 MiB per request.
+2. Copy `.env.example` to `.env`. Set `MYNU_ADMIN_EMAIL` to the administrator's email and `MYNU_PHOTOS` to a dedicated host HDD directory. The default `./photos` is relative to `docker-compose.yml` on the host. Docker mounts that directory at `/photos` in the container. The default `MYNU_ORIGIN` is `https://mynu.kyxie.me`. The named `data` volume stores `mynu.db` on Docker's SSD storage. Back up the data and photo directories together while stopped.
+3. Verify a sending domain in Resend. Set `MYNU_MAIL_FROM` to the From address recipients see on sign-in and invitation emails. Use an address on the verified sending domain and optionally include a display name. Set `RESEND_API_KEY` to a Sending access key. Keep click tracking disabled on the sending domain for sign-in and invitation links.
+4. Run `just up`. Point the HTTPS reverse proxy at `127.0.0.1:3080` by default. Set `MYNU_BIND` or `MYNU_PORT` only to override this address. Forward the original Host header, allow uploads of 6 MiB per request, and bypass any proxy cache for `/api/`. Recipients must be able to reach the app's login and invitation page.
+5. Open Mynu and request a sign-in link for `MYNU_ADMIN_EMAIL`. The first time this administrator creates an account, Mynu imports any existing `/data/menu.json` into their default menu, using the existing photo files. Keep the source file as an upgrade backup. Restarting or signing in again does not repeat the import.
 
 Open the HTTPS origin and use Add to Home Screen on iOS or Install in a supporting desktop browser. Production caches the application shell. Menu data, uploads and meal changes require a connection. Camera and library access use the system picker. The browser converts selected images to JPEG with a maximum long edge of 1600 pixels.
 

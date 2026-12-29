@@ -306,6 +306,7 @@ header .glass,
   height: 21px;
 }
 .settings-value {
+  max-inline-size: min(120px, 26vw);
   color: var(--color-muted-foreground);
   font-size: 0.9rem;
   text-align: end;
@@ -943,4 +944,169 @@ input:not([hidden], [type='radio']) {
   h1 {
     font-size: 1.56rem;
   }
+}
+
+.account-screen {
+  display: grid;
+  gap: 18px;
+  width: min(100%, 400px);
+  margin-inline: auto;
+  padding: max(64px, env(safe-area-inset-top)) var(--gutter) var(--bottom);
+}
+
+.account-screen > img,
+.account-screen > h1,
+.access-menu-name {
+  justify-self: center;
+  text-align: center;
+}
+
+.account-screen h1 {
+  font-size: clamp(1.55rem, 5vw, 2rem);
+  line-height: 1.15;
+}
+
+.access-menu-name {
+  color: var(--color-muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.account-form,
+.manage-menu,
+.manage-menu-actions {
+  display: grid;
+  gap: 14px;
+}
+
+.account-form label {
+  display: grid;
+  gap: 8px;
+}
+
+.sheet .account-form {
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.manage-menu {
+  gap: 30px;
+}
+
+.manage-menu h2 {
+  margin: 0 0 10px 4px;
+  color: var(--color-muted-foreground);
+}
+
+.manage-menu-current,
+.member-list li,
+.menu-invitations li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 63px;
+  padding: 10px 14px;
+}
+
+.member-role {
+  flex-shrink: 0;
+}
+
+.menu-current-option {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 10px;
+  text-align: start;
+}
+
+.menu-current-label,
+.menu-current-option svg {
+  flex-shrink: 0;
+}
+
+.menu-current-name {
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--color-muted-foreground);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.menu-current-option svg {
+  color: var(--color-muted-foreground);
+}
+
+.menu-switcher-list {
+  margin-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.menu-switcher-close:focus-visible {
+  outline-offset: -3px;
+}
+
+.menu-switcher-list .settings-row {
+  grid-template-columns: minmax(0, 1fr) 18px;
+}
+
+.menu-switcher-list .settings-row[aria-current] {
+  background: var(--theme-selection);
+}
+
+.member-list li + li,
+.menu-invitations li + li {
+  border-top: 1px solid var(--theme-divider);
+}
+
+.member-list img {
+  flex-shrink: 0;
+}
+
+.member-name,
+.menu-invitations li div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.member-role,
+.menu-invitations li span {
+  color: var(--color-muted-foreground);
+}
+
+.menu-invitations li span {
+  display: block;
+}
+
+.menu-invitations button {
+  width: auto;
+}
+
+.account-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.account-actions > button[aria-label] {
+  grid-column: 2;
+}
+
+.account-actions > p {
+  grid-column: 1 / -1;
+}
+
+button.menu-delete {
+  color: var(--theme-danger, #dd725f);
+}
+
+.dock:has(> :only-child) {
+  grid-template-columns: 1fr;
+  width: 64px;
+}
+
+.dish-grid article {
+  min-width: 0;
 }

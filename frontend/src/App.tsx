@@ -16,6 +16,9 @@ import { Drawer, DrawerContent, DrawerTitle } from './components/ui/drawer'
 import { Calendar } from './components/Calendar'
 import { PhotoPicker, PhotoReview, DishEditor, EmptyMenu, type Draft } from './components/Photos'
 import { Settings } from './components/Settings'
+import { Account } from './components/Account'
+import { JoinMenu, ManageMenu } from './components/ManageMenu'
+import type { AccessResult, MenuInfo, User } from './lib/account'
 import { dateKey } from './lib/dates'
 import { initialLocale, messages, saveLocale, type ErrorMessage, type Locale } from './lib/locale'
 import {
@@ -36,7 +39,12 @@ import {
 } from './lib/menu'
 
 type Panel = 'picker' | 'review' | 'choose' | 'edit'
-type SettingsPage = '#settings' | '#settings/notifications' | '#settings/personalization'
+type SettingsPage =
+  | '#settings'
+  | '#settings/notifications'
+  | '#settings/personalization'
+  | '#settings/manage'
+  | '#settings/join'
 type PageSlide = 'forward' | 'back'
 
 function settingsPage() {
@@ -45,7 +53,9 @@ function settingsPage() {
   if (
     hash === '#settings' ||
     hash === '#settings/notifications' ||
-    hash === '#settings/personalization'
+    hash === '#settings/personalization' ||
+    hash === '#settings/manage' ||
+    hash === '#settings/join'
   ) {
     return hash
   }
@@ -55,11 +65,13 @@ function settingsPage() {
 function Navigation({
   calendar,
   locale,
+  editable,
   go,
   add,
 }: {
   calendar: boolean
   locale: Locale
+  editable: boolean
   go: (calendar: boolean) => void
   add: () => void
 }) {
@@ -85,38 +97,42 @@ function Navigation({
           <path d="m9.3 10 7.8 1.3m-7.8 2.6 7.8 1.3" strokeWidth="1.55" />
         </svg>
       </button>
-      <Button size="custom" className="size-14" aria-label={t.addDishes} onClick={add}>
-        <Plus size={29} strokeWidth={2.35} />
-      </Button>
-      <button
-        aria-label={t.calendar}
-        aria-current={calendar ? 'page' : undefined}
-        onClick={() => go(true)}
-      >
-        <svg width="26" height="26" viewBox="0 0 26 26" fill="currentColor">
-          <rect
-            width="20"
-            height="18.5"
-            x="3"
-            y="3.75"
-            rx="2.4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          />
-          <path d="M3 4h20v4H3z" />
-          {Array.from({ length: 12 }, (_, i) => (
-            <rect
-              key={i}
-              x={6.5 + (i % 4) * 3.8}
-              y={10 + Math.floor(i / 4) * 3.5}
-              width="1.8"
-              height="1.8"
-              rx=".4"
-            />
-          ))}
-        </svg>
-      </button>
+      {editable && (
+        <>
+          <Button size="custom" className="size-14" aria-label={t.addDishes} onClick={add}>
+            <Plus size={29} strokeWidth={2.35} />
+          </Button>
+          <button
+            aria-label={t.calendar}
+            aria-current={calendar ? 'page' : undefined}
+            onClick={() => go(true)}
+          >
+            <svg width="26" height="26" viewBox="0 0 26 26" fill="currentColor">
+              <rect
+                width="20"
+                height="18.5"
+                x="3"
+                y="3.75"
+                rx="2.4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+              />
+              <path d="M3 4h20v4H3z" />
+              {Array.from({ length: 12 }, (_, i) => (
+                <rect
+                  key={i}
+                  x={6.5 + (i % 4) * 3.8}
+                  y={10 + Math.floor(i / 4) * 3.5}
+                  width="1.8"
+                  height="1.8"
+                  rx=".4"
+                />
+              ))}
+            </svg>
+          </button>
+        </>
+      )}
     </nav>
   )
 }
@@ -159,30 +175,60 @@ function DishGrid({
   selected = [],
 }: {
   dishes: Dish[]
-  choose: (dish: Dish) => void
+  choose?: (dish: Dish) => void
   selected?: string[]
 }) {
   return (
     <div className="dish-grid">
-      {dishes.map((dish) => (
-        <button key={dish.id} disabled={selected.includes(dish.id)} onClick={() => choose(dish)}>
-          <img loading="lazy" src={photoUrl(dish)} alt="" />
-          <span>{dish.name}</span>
-          {selected.includes(dish.id) && (
-            <Check className="absolute top-2 right-2 rounded-full bg-primary p-1 text-background" />
-          )}
-        </button>
-      ))}
+      {dishes.map((dish) =>
+        !choose ? (
+          <article key={dish.id}>
+            <img loading="lazy" src={photoUrl(dish)} alt="" />
+            <span>{dish.name}</span>
+          </article>
+        ) : (
+          <button key={dish.id} disabled={selected.includes(dish.id)} onClick={() => choose(dish)}>
+            <img loading="lazy" src={photoUrl(dish)} alt="" />
+            <span>{dish.name}</span>
+            {selected.includes(dish.id) && (
+              <Check className="absolute top-2 right-2 rounded-full bg-primary p-1 text-background" />
+            )}
+          </button>
+        ),
+      )}
     </div>
   )
 }
 
-export function App() {
+function Workspace({
+  user,
+  active,
+  menus,
+  selectMenu,
+  updateMenu,
+  removeMenu,
+  createMenu,
+  joinMenu,
+  signOut,
+  expired,
+}: {
+  user: User
+  active: MenuInfo
+  menus: MenuInfo[]
+  selectMenu: (id: string) => void
+  updateMenu: (menu: MenuInfo) => void
+  removeMenu: (id: string, replacement: MenuInfo | null) => void
+  createMenu: (menu: MenuInfo) => void
+  joinMenu: (id: string) => Promise<void>
+  signOut: () => Promise<void>
+  expired: () => void
+}) {
   const [locale, setLocale] = useState(initialLocale)
   const [theme, setTheme] = useState(initialTheme)
   const [weekStart, setWeekStart] = useState(initialWeekStart)
   const [notificationsEnabled, setNotificationsEnabled] = useState(initialNotifications)
   const t = messages[locale]
+  const endpoint = 'menus/' + active.id
   const [{ page: settings, slide }, setSettings] = useState<{
     page: SettingsPage | null
     slide?: PageSlide
@@ -296,21 +342,29 @@ export function App() {
     }
   }
 
-  function load() {
+  const load = useCallback(() => {
     loading.current?.abort()
     const controller = new AbortController()
     loading.current = controller
-    request('menu', 'GET', undefined, controller.signal)
+    request(endpoint, 'GET', undefined, controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) {
           setMenu(result)
           setLoadError(false)
         }
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setLoadError(true)
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        if (error instanceof MenuRequestError && error.status === 401) {
+          expired()
+        } else {
+          if (error instanceof MenuRequestError && error.status === 404) {
+            setMenu({ dishes: [], meals: [] })
+          }
+          setLoadError(true)
+        }
       })
-  }
+  }, [endpoint, expired])
   const updateDay = useEffectEvent(() => {
     const now = new Date()
     if (dateKey(now) === dateKey(today)) return
@@ -328,11 +382,12 @@ export function App() {
     window.addEventListener('online', refresh)
     const timer = setInterval(updateDay, 30000)
     return () => {
+      loading.current?.abort()
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('online', refresh)
     }
-  }, [])
+  }, [load])
 
   function close() {
     drafts.forEach((d) => URL.revokeObjectURL(d.url))
@@ -354,7 +409,8 @@ export function App() {
       close()
     } catch (e) {
       if (e instanceof MenuRequestError) {
-        setError(e.status === 409 ? 'dishInUse' : 'menuUpdateFailed')
+        if (e.status === 401) expired()
+        else setError(e.status === 409 ? 'dishInUse' : 'menuUpdateFailed')
       } else {
         setError(e instanceof TypeError ? 'connectionFailed' : 'menuUpdateFailed')
       }
@@ -385,7 +441,7 @@ export function App() {
   }
 
   async function mealChange({ date, slot, dish }: Meal, method: 'DELETE' | 'PUT') {
-    const data = await request(`meals/${date}/${slot}/${dish}`, method)
+    const data = await request(`${endpoint}/meals/${date}/${slot}/${dish}`, method)
     setMenu(data)
   }
 
@@ -399,7 +455,7 @@ export function App() {
           form.append('date', dateKey(day))
           form.append('slot', slot)
         }
-        setMenu(await request('dishes', 'POST', form))
+        setMenu(await request(endpoint + '/dishes', 'POST', form))
         URL.revokeObjectURL(d.url)
         setDrafts(drafts.slice(i + 1))
       }
@@ -425,6 +481,18 @@ export function App() {
         key={settings}
         locale={locale}
         dishCount={menu.dishes.length}
+        menuCount={menus.length}
+        menuName={active.name}
+        user={user}
+        signOut={signOut}
+        joinSharedMenu={() => openSettings('#settings/join')}
+        subpage={
+          settings === '#settings/manage'
+            ? t.manageMenu
+            : settings === '#settings/join'
+              ? t.joinSharedMenu
+              : undefined
+        }
         slide={slide}
         notifications={
           settings === '#settings/notifications'
@@ -459,13 +527,22 @@ export function App() {
         }
         openNotifications={() => openSettings('#settings/notifications')}
         openPersonalization={() => openSettings('#settings/personalization')}
-        manageMenu={() => {
-          setCalendar(false)
-          menuScroll.current = 0
-          backFromSettings()
-        }}
+        manageMenu={() => openSettings('#settings/manage')}
         back={backFromSettings}
-      />
+      >
+        {settings === '#settings/manage' && (
+          <ManageMenu
+            locale={locale}
+            active={active}
+            menus={menus}
+            select={selectMenu}
+            update={updateMenu}
+            remove={removeMenu}
+            create={createMenu}
+          />
+        )}
+        {settings === '#settings/join' && <JoinMenu locale={locale} join={joinMenu} />}
+      </Settings>
     )
   }
 
@@ -504,7 +581,7 @@ export function App() {
                   day: 'numeric',
                   year: day.getFullYear() === today.getFullYear() ? undefined : 'numeric',
                 })
-              : t.myMenu}
+              : active.name || t.myMenu}
           </h1>
           {calendar ? (
             <Button
@@ -556,17 +633,24 @@ export function App() {
           ) : dishes.length ? (
             <DishGrid
               dishes={dishes}
-              choose={(dish) => {
-                setEdit(dish)
-                open('edit')
-              }}
+              choose={
+                active.owner
+                  ? (dish) => {
+                      setEdit(dish)
+                      open('edit')
+                    }
+                  : undefined
+              }
             />
-          ) : (
+          ) : active.owner ? (
             <EmptyMenu camera={camera} library={library} locale={locale} />
+          ) : (
+            <p role="status">{t.noDishes}</p>
           )}
         </main>
       </div>
       <Navigation
+        editable={active.owner}
         calendar={calendar}
         locale={locale}
         go={(value) => {
@@ -620,13 +704,15 @@ export function App() {
               dish={edit}
               busy={busy}
               remove={() =>
-                void mutate(async () => setMenu(await request('dishes/' + edit.id, 'DELETE')))
+                void mutate(async () =>
+                  setMenu(await request(endpoint + '/dishes/' + edit.id, 'DELETE')),
+                )
               }
               save={(name) =>
                 void mutate(async () => {
                   const form = new FormData()
                   form.append('name', name)
-                  setMenu(await request('dishes/' + edit.id, 'PATCH', form))
+                  setMenu(await request(endpoint + '/dishes/' + edit.id, 'PATCH', form))
                 })
               }
             />
@@ -635,5 +721,154 @@ export function App() {
         </DrawerContent>
       </Drawer>
     </>
+  )
+}
+
+function accessToken() {
+  const hash = window.location.hash
+  return hash.startsWith('#access/') ? hash.slice('#access/'.length) : undefined
+}
+
+function resetLocation() {
+  window.history.replaceState(null, '', window.location.pathname)
+}
+
+export function App() {
+  const [token, setToken] = useState(accessToken)
+  const [session, setSession] = useState<{ user: User; menus: MenuInfo[] } | null>()
+  const [activeId, setActiveId] = useState<string>()
+  const [error, setError] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const locale = initialLocale()
+  const t = messages[locale]
+
+  useEffect(() => {
+    const sync = () => setToken(accessToken())
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    async function loadSession() {
+      try {
+        const user = await request<User>('account', 'GET', undefined, controller.signal)
+        const menus = await request<MenuInfo[]>('menus', 'GET', undefined, controller.signal)
+        if (!controller.signal.aborted) {
+          setSession({ user, menus })
+          setError(false)
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return
+        if (error instanceof MenuRequestError && error.status === 401) setSession(null)
+        else setError(true)
+      }
+    }
+    void loadSession()
+    return () => controller.abort()
+  }, [retry])
+
+  useLayoutEffect(() => {
+    if (!session || token) {
+      const root = document.documentElement
+      root.lang = locale
+      root.dataset.theme = initialTheme()
+      const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+      if (color) color.content = getComputedStyle(root).backgroundColor
+    }
+  }, [locale, session, token])
+
+  function closeAccess() {
+    resetLocation()
+    setToken(undefined)
+  }
+
+  async function complete({ user, menuId }: AccessResult) {
+    setActiveId(menuId)
+    setSession({ user, menus: [] })
+    setError(false)
+    setRetry((value) => value + 1)
+    closeAccess()
+  }
+
+  const expired = useCallback(() => {
+    resetLocation()
+    setActiveId(undefined)
+    setSession(null)
+    setError(false)
+  }, [])
+
+  if (token !== undefined || session === null) {
+    return (
+      <Account
+        key={token ?? 'sign-in'}
+        token={token}
+        locale={locale}
+        complete={complete}
+        back={closeAccess}
+      />
+    )
+  }
+
+  const active = session?.menus.find((menu) => menu.id === activeId) ?? session?.menus[0]
+  if (!session || !active) {
+    return (
+      <main className="account-screen">
+        <img src="/smiling-plate.webp" width="70" height="70" alt="" />
+        {error ? (
+          <Button
+            onClick={() => {
+              setError(false)
+              setRetry((value) => value + 1)
+            }}
+          >
+            {t.retry}
+          </Button>
+        ) : (
+          <p role="status">{t.working}</p>
+        )}
+      </main>
+    )
+  }
+
+  function updateMenus(update: (menus: MenuInfo[]) => MenuInfo[]) {
+    setSession((state) => state && { ...state, menus: update(state.menus) })
+  }
+
+  return (
+    <Workspace
+      key={session.user.id + ':' + active.id}
+      user={session.user}
+      active={active}
+      menus={session.menus}
+      selectMenu={setActiveId}
+      updateMenu={(menu) =>
+        updateMenus((menus) => menus.map((item) => (item.id === menu.id ? menu : item)))
+      }
+      removeMenu={(id, replacement) => {
+        updateMenus((menus) => {
+          const remaining = menus.filter((menu) => menu.id !== id)
+          return replacement ? [replacement, ...remaining] : remaining
+        })
+        setActiveId(replacement?.id)
+      }}
+      createMenu={(menu) => {
+        updateMenus((menus) => [...menus, menu])
+        setActiveId(menu.id)
+      }}
+      joinMenu={async (id) => {
+        await request('invitations/' + id + '/accept', 'POST')
+        resetLocation()
+        setActiveId(id)
+        updateMenus(() => [])
+        setError(false)
+        setRetry((value) => value + 1)
+      }}
+      signOut={async () => {
+        await request('sign-out', 'POST')
+        expired()
+      }}
+      expired={expired}
+    />
   )
 }

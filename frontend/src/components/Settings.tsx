@@ -13,6 +13,8 @@ import {
 } from 'lucide-react'
 import { Button } from './ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
+import { AccountActions } from './ManageMenu'
+import type { User } from '@/lib/account'
 import type { WeekStart } from '@/lib/dates'
 import { languages, messages, type Locale } from '@/lib/locale'
 import { themes, type Theme } from '@/lib/preferences'
@@ -230,7 +232,14 @@ function Personalization({
 export function Settings({
   locale,
   dishCount,
+  menuCount,
+  menuName,
+  user,
   slide,
+  subpage,
+  children,
+  signOut,
+  joinSharedMenu,
   notifications,
   personalization,
   openNotifications,
@@ -240,6 +249,13 @@ export function Settings({
 }: {
   locale: Locale
   dishCount: number
+  menuCount: number
+  menuName: string
+  user: User
+  subpage?: string
+  children?: ReactNode
+  signOut: () => Promise<void>
+  joinSharedMenu: () => void
   slide?: 'forward' | 'back'
   notifications?: NotificationsProps
   personalization?: PersonalizationProps
@@ -250,8 +266,9 @@ export function Settings({
 }) {
   const t = messages[locale]
   const heading = useRef<HTMLHeadingElement>(null)
-  const title = notifications ? t.notifications : personalization ? t.personalization : t.settings
-  const isSubpage = Boolean(notifications || personalization)
+  const title =
+    subpage ?? (notifications ? t.notifications : personalization ? t.personalization : t.settings)
+  const isSubpage = Boolean(subpage || notifications || personalization)
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0)
@@ -273,7 +290,9 @@ export function Settings({
           {title}
         </h1>
       </header>
-      {notifications ? (
+      {subpage ? (
+        children
+      ) : notifications ? (
         <Notifications locale={locale} {...notifications} />
       ) : personalization ? (
         <Personalization locale={locale} {...personalization} />
@@ -288,13 +307,18 @@ export function Settings({
               alt=""
             />
             <div>
-              <p>{t.user}</p>
-              <p>{t.menuStats(dishCount)}</p>
+              <p>{user.name}</p>
+              <p>{t.menuStats(menuCount, dishCount)}</p>
             </div>
           </div>
           <div className="settings-group">
-            <Row icon={BookOpen} label={t.manageMenu} value={t.myMenu} action={manageMenu} />
-            <Row icon={Link2} label={t.joinSharedMenu} />
+            <Row
+              icon={BookOpen}
+              label={t.manageMenu}
+              value={menuName || t.myMenu}
+              action={manageMenu}
+            />
+            <Row icon={Link2} label={t.joinSharedMenu} action={joinSharedMenu} />
             <Row icon={ChartBar} label={t.summary} />
           </div>
           <div className="settings-group">
@@ -304,6 +328,7 @@ export function Settings({
           <div className="settings-group">
             <Row icon={FileDown} label={t.backupRestore} />
           </div>
+          <AccountActions locale={locale} admin={user.admin} signOut={signOut} />
         </>
       )}
     </main>

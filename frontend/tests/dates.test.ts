@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dateKey, monthGrid, moveMonth } from './dates.ts'
+import { dateKey, monthGrid, moveMonth } from '../src/lib/dates.ts'
 
 test('December 2026 includes Mondays first and the next January', () => {
   const days = monthGrid(new Date(2026, 11, 27)).map(dateKey)

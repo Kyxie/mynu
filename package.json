@@ -8,7 +8,7 @@
     "build": "vite build && node scripts/offline.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --test frontend/src/lib/*.test.ts",
+    "test": "node --test frontend/tests/*.test.ts",
     "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "prepare": "husky"
   },

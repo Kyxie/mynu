@@ -11,21 +11,27 @@ export function photoUrl(dish: Dish) {
 export class MenuRequestError extends Error {
   readonly status: number
 
-  constructor(status: number) {
-    super('Menu request failed')
+  constructor(status: number, code: string) {
+    super(code)
     this.status = status
   }
 }
 
-export async function request(
+export async function request<T = Menu>(
   path: string,
   method = 'GET',
-  body?: FormData,
+  body?: FormData | Record<string, string>,
   signal?: AbortSignal,
-): Promise<Menu> {
-  const result = await fetch('/api/' + path, { method, body, signal })
-  if (!result.ok) throw new MenuRequestError(result.status)
-  return result.json()
+): Promise<T> {
+  const json = body && !(body instanceof FormData)
+  const result = await fetch('/api/' + path, {
+    method,
+    body: json ? JSON.stringify(body) : (body as FormData | undefined),
+    headers: json ? { 'Content-Type': 'application/json' } : undefined,
+    signal,
+  })
+  if (!result.ok) throw new MenuRequestError(result.status, (await result.text()).trim())
+  return result.status === 204 || result.status === 202 ? (undefined as T) : result.json()
 }
 
 // Re-encode locally to limit upload size and discard location metadata.

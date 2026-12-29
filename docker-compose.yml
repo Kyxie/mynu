@@ -5,6 +5,11 @@ services:
       - '${MYNU_BIND:-127.0.0.1}:${MYNU_PORT:-3080}:8080'
     restart: unless-stopped
     mem_limit: 256m
+    environment:
+      MYNU_ORIGIN: ${MYNU_ORIGIN:-https://mynu.kyxie.me}
+      MYNU_ADMIN_EMAIL: ${MYNU_ADMIN_EMAIL:-}
+      MYNU_MAIL_FROM: ${MYNU_MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
     volumes:
       - data:/data
       - ${MYNU_PHOTOS:-./photos}:/photos

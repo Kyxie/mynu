@@ -14,9 +14,10 @@ ARG TARGETARCH
 WORKDIR /app
 COPY backend/ ./
 COPY --from=frontend /app/frontend/dist/ static/
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /mynu .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /mynu ./cmd/mynu
 
 FROM scratch
+COPY --from=backend /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=backend /mynu /mynu
 EXPOSE 8080
 ENTRYPOINT ["/mynu"]

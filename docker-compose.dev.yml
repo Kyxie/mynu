@@ -3,7 +3,12 @@ services:
   backend:
     image: golang:1.25.5-alpine3.23
     working_dir: /app
-    command: go run .
+    command: go run ./cmd/mynu
+    environment:
+      MYNU_ORIGIN: http://localhost:5173
+      MYNU_ADMIN_EMAIL: ${MYNU_ADMIN_EMAIL:-}
+      MYNU_MAIL_FROM: ${MYNU_MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
     volumes:
       - ./backend:/app
       - modules:/go/pkg/mod
