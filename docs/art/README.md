@@ -18,6 +18,14 @@ The built-in ImageGen tool used the last five supplied photo and illustration pa
 
 > Only the pot, its steam and stove. One centered compact silhouette filling around 88 percent of the square with a clear transparent margin on all sides, no cropping. Use real transparent alpha outside the subject and between steam strokes, with opaque creamy highlights inside the drawing. No white sticker edge, background paper rectangle, shadow on the ground, surrounding marks, decorative doodles, stars, hearts, words, lettering, numbers, signature, watermark, people, photo, double panel or UI.
 
+## Default avatar
+
+[Transparent WebP for the PWA](../../frontend/public/smiling-plate.webp)
+
+The built-in ImageGen tool drew the smiling plate with the pot as a style reference using this prompt.
+
+> Create a single square default avatar illustration for the Mynu home cooking app. The supplied steaming pot illustration is a style reference only. Draw a single round ivory ceramic dinner plate viewed directly from overhead, with a broad honey-ochre and burnt terracotta rim, a gently recessed warm cream center, and a happy smiley face drawn directly in the plate's center: two bold charcoal dot eyes and one broad upward curved charcoal smile. Use the reference's pressure-varied broken charcoal contours, short diagonal colored-pencil hatching, coarse wax crayon dragged across paper tooth, ivory wax highlights, and visibly hand-drawn unevenness. Keep the smile very simple, high contrast and clearly legible at 32 pixels. Center the whole nearly circular plate precisely, fill roughly 88 percent of the square, and keep equal clear space on all sides for a circular avatar crop. The plate itself is opaque with color and texture. Outside the plate use genuine transparency, including all four corners. One object only. No words, letters, utensils, surface, cast shadow, outer badge, or additional decoration. Preserve a convincing dinner-plate rim, and a warm, playful character.
+
 ## Dish photo prompt
 
 Use the uploaded dish photo as the subject reference and the pot illustration above as the drawing reference. The following prompt is for future use. The app currently stores photos without calling a generation service.

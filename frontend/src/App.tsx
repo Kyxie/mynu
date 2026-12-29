@@ -10,7 +10,6 @@ import {
   GalleryVerticalEnd,
   Plus,
   RefreshCw,
-  UserRound,
 } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from './components/ui/drawer'
@@ -19,7 +18,12 @@ import { PhotoPicker, PhotoReview, DishEditor, EmptyMenu, type Draft } from './c
 import { Settings } from './components/Settings'
 import { dateKey } from './lib/dates'
 import { initialLocale, messages, saveLocale, type ErrorMessage, type Locale } from './lib/locale'
-import { initialTheme, initialWeekStart, savePreference } from './lib/preferences'
+import {
+  initialNotifications,
+  initialTheme,
+  initialWeekStart,
+  savePreference,
+} from './lib/preferences'
 import {
   MenuRequestError,
   preparePhoto,
@@ -32,13 +36,20 @@ import {
 } from './lib/menu'
 
 type Panel = 'picker' | 'review' | 'choose' | 'edit'
-type SettingsPage = '#settings' | '#settings/personalization'
+type SettingsPage = '#settings' | '#settings/notifications' | '#settings/personalization'
 type PageSlide = 'forward' | 'back'
 
 function settingsPage() {
   const hash = window.location.hash
   if (hash === '#settings/language') return '#settings/personalization'
-  return hash === '#settings' || hash === '#settings/personalization' ? hash : null
+  if (
+    hash === '#settings' ||
+    hash === '#settings/notifications' ||
+    hash === '#settings/personalization'
+  ) {
+    return hash
+  }
+  return null
 }
 
 function Navigation({
@@ -170,6 +181,7 @@ export function App() {
   const [locale, setLocale] = useState(initialLocale)
   const [theme, setTheme] = useState(initialTheme)
   const [weekStart, setWeekStart] = useState(initialWeekStart)
+  const [notificationsEnabled, setNotificationsEnabled] = useState(initialNotifications)
   const t = messages[locale]
   const [{ page: settings, slide }, setSettings] = useState<{
     page: SettingsPage | null
@@ -274,7 +286,7 @@ export function App() {
     if (window.history.state?.mynuSettings) {
       window.history.back()
     } else {
-      const page = settings === '#settings/personalization' ? '#settings' : null
+      const page = settings && settings !== '#settings' ? '#settings' : null
       window.history.replaceState(
         null,
         '',
@@ -414,6 +426,17 @@ export function App() {
         locale={locale}
         dishCount={menu.dishes.length}
         slide={slide}
+        notifications={
+          settings === '#settings/notifications'
+            ? {
+                enabled: notificationsEnabled,
+                change: (value) => {
+                  savePreference('notifications', value)
+                  setNotificationsEnabled(value)
+                },
+              }
+            : undefined
+        }
         personalization={
           settings === '#settings/personalization'
             ? {
@@ -434,6 +457,7 @@ export function App() {
               }
             : undefined
         }
+        openNotifications={() => openSettings('#settings/notifications')}
         openPersonalization={() => openSettings('#settings/personalization')}
         manageMenu={() => {
           setCalendar(false)
@@ -497,12 +521,12 @@ export function App() {
           <Button
             ref={avatar}
             className="avatar"
-            variant="glass"
+            variant="ghost"
             size="icon"
             aria-label={t.settings}
             onClick={() => openSettings('#settings')}
           >
-            <UserRound size={20} aria-hidden />
+            <img src="/smiling-plate.webp" width="40" height="40" alt="" />
           </Button>
         </header>
         {!panel && message}

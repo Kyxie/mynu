@@ -137,16 +137,10 @@ h1 {
   letter-spacing: -0.014em;
   text-wrap: balance;
 }
-header .glass {
+header .glass,
+.avatar {
   width: 40px;
   height: 40px;
-}
-.avatar {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--color-muted-foreground);
 }
 .glass {
   background: linear-gradient(175deg, #ffffff10, #ffffff03 50%, #ffffff07), var(--theme-glass);
@@ -231,14 +225,7 @@ header .glass {
   margin-block: 3px 6px;
 }
 .settings-avatar {
-  display: grid;
-  flex: 0 0 70px;
-  aspect-ratio: 1;
-  place-items: center;
-  border-radius: 50%;
-  border: 2px solid #f6dec1;
-  color: #653e2d;
-  background: radial-gradient(circle, #f7e1c2 53%, #daa878 55%, #ebc497 65%, #f5dbb2 73%);
+  flex-shrink: 0;
 }
 .settings-profile p:first-child {
   font-size: 1.25rem;
@@ -294,6 +281,60 @@ header .glass {
 }
 .settings-row:disabled .settings-indicator {
   color: var(--theme-outline);
+}
+.notification-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  margin-top: 32px;
+  padding: 14px 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.notification-row[data-disabled='true'] {
+  cursor: default;
+}
+.notification-label {
+  font-weight: 700;
+}
+.notification-status {
+  display: block;
+  color: var(--theme-muted);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+.notification-status:not(:empty) {
+  margin-top: 4px;
+}
+.notification-switch {
+  display: flex;
+  align-items: center;
+  width: 62px;
+  height: 28px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--theme-outline);
+}
+.notification-switch::before {
+  content: '';
+  width: 36px;
+  height: 24px;
+  border-radius: inherit;
+  background: var(--theme-inset);
+  transition: transform 180ms ease-out;
+}
+.notification-row input:checked + .notification-switch {
+  background: var(--theme-accent);
+}
+.notification-row input:checked + .notification-switch::before {
+  transform: translateX(22px);
+  background: var(--theme-on-accent);
+}
+.notification-row input:focus-visible + .notification-switch {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
 }
 .personalization {
   margin-top: 10px;

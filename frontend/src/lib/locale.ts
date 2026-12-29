@@ -78,6 +78,10 @@ const en = {
   summary: 'Summary',
   language: 'Language',
   notifications: 'Notifications',
+  enableNotifications: 'Enable notifications',
+  notificationsBlocked: 'Allow notifications in your device or browser settings.',
+  notificationsUnavailable: 'Notifications are unavailable here.',
+  notificationPermissionFailed: 'Could not request notification permission. Try again.',
   personalization: 'Personalization',
   appearance: 'Appearance',
   themes: {
@@ -147,6 +151,10 @@ export const messages: Record<Locale, typeof en> = {
     summary: '总结',
     language: '语言',
     notifications: '通知',
+    enableNotifications: '开启通知',
+    notificationsBlocked: '请在系统或浏览器设置中允许通知。',
+    notificationsUnavailable: '当前环境无法使用通知。',
+    notificationPermissionFailed: '无法请求通知权限，请重试。',
     personalization: '个性化',
     appearance: '外观',
     themes: {

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Bell,
   BookOpen,
@@ -9,7 +9,6 @@ import {
   FileDown,
   Link2,
   SunMoon,
-  UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from './ui/button'
@@ -36,6 +35,95 @@ function Row({
       {value && <span className="settings-value">{value}</span>}
       <ChevronRight className="settings-indicator" aria-hidden />
     </button>
+  )
+}
+
+type NotificationsProps = {
+  enabled: boolean
+  change: (enabled: boolean) => void
+}
+
+function notificationPermission() {
+  if (
+    window.isSecureContext &&
+    'Notification' in window &&
+    typeof Notification.requestPermission === 'function' &&
+    'PushManager' in window &&
+    'serviceWorker' in navigator
+  ) {
+    return Notification.permission
+  }
+  return 'unavailable'
+}
+
+function Notifications({ locale, enabled, change }: NotificationsProps & { locale: Locale }) {
+  const t = messages[locale]
+  const [permission, setPermission] = useState(notificationPermission)
+  const [requesting, setRequesting] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const checked = enabled && permission === 'granted'
+  const blocked = permission === 'denied' || permission === 'unavailable'
+  const status =
+    permission === 'denied'
+      ? t.notificationsBlocked
+      : permission === 'unavailable'
+        ? t.notificationsUnavailable
+        : failed
+          ? t.notificationPermissionFailed
+          : undefined
+
+  useEffect(() => {
+    const refresh = () => setPermission(notificationPermission())
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
+
+  async function toggle() {
+    const current = notificationPermission()
+    setPermission(current)
+    setFailed(false)
+    if (current === 'granted') {
+      change(!checked)
+    } else if (current === 'default') {
+      setRequesting(true)
+      try {
+        const result = await Notification.requestPermission()
+        setPermission(result)
+        if (result === 'granted') change(true)
+      } catch {
+        setFailed(true)
+      } finally {
+        setRequesting(false)
+      }
+    }
+  }
+
+  return (
+    <label className="settings-group notification-row" data-disabled={blocked || requesting}>
+      <span>
+        <span className="notification-label" id="notification-label">
+          {t.enableNotifications}
+        </span>
+        <span className="notification-status" id="notification-status" role="status">
+          {status}
+        </span>
+      </span>
+      <input
+        className="sr-only"
+        type="checkbox"
+        role="switch"
+        aria-labelledby="notification-label"
+        aria-describedby={status ? 'notification-status' : undefined}
+        checked={checked}
+        disabled={blocked || requesting}
+        onChange={() => void toggle()}
+      />
+      <span className="notification-switch" aria-hidden />
+    </label>
   )
 }
 
@@ -143,7 +231,9 @@ export function Settings({
   locale,
   dishCount,
   slide,
+  notifications,
   personalization,
+  openNotifications,
   openPersonalization,
   manageMenu,
   back,
@@ -151,23 +241,26 @@ export function Settings({
   locale: Locale
   dishCount: number
   slide?: 'forward' | 'back'
+  notifications?: NotificationsProps
   personalization?: PersonalizationProps
+  openNotifications: () => void
   openPersonalization: () => void
   manageMenu: () => void
   back: () => void
 }) {
   const t = messages[locale]
   const heading = useRef<HTMLHeadingElement>(null)
-  const isPersonalization = Boolean(personalization)
+  const title = notifications ? t.notifications : personalization ? t.personalization : t.settings
+  const isSubpage = Boolean(notifications || personalization)
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0)
     heading.current?.focus({ preventScroll: true })
-  }, [isPersonalization])
+  }, [isSubpage])
 
   return (
     <main className="settings" aria-labelledby="settings-title" data-page-slide={slide}>
-      <header className="settings-header" data-centered={isPersonalization}>
+      <header className="settings-header" data-centered={isSubpage}>
         <Button size="icon" variant="glass" aria-label={t.back} onClick={back}>
           <ChevronLeft size={23} aria-hidden />
         </Button>
@@ -175,19 +268,25 @@ export function Settings({
           id="settings-title"
           tabIndex={-1}
           ref={heading}
-          className={isPersonalization ? undefined : 'sr-only'}
+          className={isSubpage ? undefined : 'sr-only'}
         >
-          {personalization ? t.personalization : t.settings}
+          {title}
         </h1>
       </header>
-      {personalization ? (
+      {notifications ? (
+        <Notifications locale={locale} {...notifications} />
+      ) : personalization ? (
         <Personalization locale={locale} {...personalization} />
       ) : (
         <>
           <div className="settings-profile">
-            <span className="settings-avatar" aria-hidden>
-              <UserRound size={32} />
-            </span>
+            <img
+              className="settings-avatar"
+              src="/smiling-plate.webp"
+              width="70"
+              height="70"
+              alt=""
+            />
             <div>
               <p>{t.user}</p>
               <p>{t.menuStats(dishCount)}</p>
@@ -199,7 +298,7 @@ export function Settings({
             <Row icon={ChartBar} label={t.summary} />
           </div>
           <div className="settings-group">
-            <Row icon={Bell} label={t.notifications} />
+            <Row icon={Bell} label={t.notifications} action={openNotifications} />
             <Row icon={SunMoon} label={t.personalization} action={openPersonalization} />
           </div>
           <div className="settings-group">

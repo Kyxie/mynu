@@ -20,7 +20,17 @@ export function initialWeekStart(): WeekStart {
   }
 }
 
-export function savePreference(...[key, value]: ['theme', Theme] | ['weekStart', WeekStart]) {
+export function initialNotifications(): boolean {
+  try {
+    return localStorage.getItem('mynu.notifications') === 'true'
+  } catch {
+    return false
+  }
+}
+
+export function savePreference(
+  ...[key, value]: ['theme', Theme] | ['weekStart', WeekStart] | ['notifications', boolean]
+) {
   try {
     localStorage.setItem(`mynu.${key}`, String(value))
   } catch {
