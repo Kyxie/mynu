@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import { Ellipsis, Link2Off, RefreshCw } from 'lucide-react'
 import { ActionSheet } from './ManageMenu'
+import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import type { User } from '@/lib/account'
 import { RequestError, request } from '@/lib/api'
@@ -71,16 +72,20 @@ export function AdminUsers({ locale, expired }: { locale: Locale; expired: () =>
 
   return (
     <>
-      {revoked && <p role="status">{t.invitationRevoked}</p>}
+      {revoked && <Alert variant="success">{t.invitationRevoked}</Alert>}
       {loadError && (
-        <div className="settings-group admin-users-error">
-          <p role="alert">{t.connectionFailed}</p>
-          <Button size="icon" variant="ghost" aria-label={t.retry} onClick={reload}>
-            <RefreshCw size={18} aria-hidden />
-          </Button>
-        </div>
+        <Alert
+          variant="error"
+          action={
+            <Button size="icon" variant="ghost" aria-label={t.retry} onClick={reload}>
+              <RefreshCw size={18} aria-hidden />
+            </Button>
+          }
+        >
+          {t.connectionFailed}
+        </Alert>
       )}
-      {!directory && !loadError && <p role="status">{t.working}</p>}
+      {!directory && !loadError && <Alert>{t.working}</Alert>}
       {directory && (
         <table className="settings-group admin-users-table" aria-labelledby="settings-title">
           <thead>

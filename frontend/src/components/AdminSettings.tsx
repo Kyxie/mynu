@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronRight, MailPlus, Users, type LucideIcon } from 'lucide-react'
+import { ChevronRight, MailPlus, Users, type LucideIcon } from 'lucide-react'
 import { ActionSheet, inviteAction } from './ManageMenu'
+import { Alert } from './ui/alert'
 import { messages, type Locale } from '@/lib/locale'
 
 function AdminCard({
@@ -45,6 +46,9 @@ export function AdminSettings({ locale, openUsers }: { locale: Locale; openUsers
 
   return (
     <>
+      <Alert className="admin-invitation-alert" variant="success">
+        {invitationSent && t.invitationSent}
+      </Alert>
       <AdminCard
         icon={MailPlus}
         label={t.inviteToSite}
@@ -55,14 +59,6 @@ export function AdminSettings({ locale, openUsers }: { locale: Locale; openUsers
         }}
       />
       <AdminCard icon={Users} label={t.users} open={openUsers} />
-      <div className="admin-invitation-toast" role="status">
-        {invitationSent && (
-          <p className="glass">
-            <Check size={18} aria-hidden />
-            {t.invitationSent}
-          </p>
-        )}
-      </div>
       {inviting && (
         <ActionSheet
           action={inviteAction(t, 'invitations', t.inviteToSite, () => setInvitationSent(true))}

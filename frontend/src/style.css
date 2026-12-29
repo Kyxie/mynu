@@ -348,15 +348,6 @@ header .glass,
 .notification-label {
   font-weight: 700;
 }
-.notification-status {
-  display: block;
-  color: var(--theme-muted);
-  font-size: 0.9rem;
-  line-height: 1.35;
-}
-.notification-status:not(:empty) {
-  margin-top: 4px;
-}
 .notification-switch {
   display: flex;
   align-items: center;
@@ -728,18 +719,32 @@ input:not([hidden], [type='radio']) {
 .meal button {
   color: var(--color-muted-foreground);
 }
-[role='alert'],
-[role='status'],
-.retry {
-  margin: 12px auto;
-  text-align: center;
-  color: var(--color-primary);
-  font-size: 0.95rem;
-}
-.retry {
+.alert,
+.alert-message {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.alert {
+  padding: 10px 14px;
+  border-radius: 16px;
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+.alert-message {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.alert-message > svg {
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+.alert[data-variant='error'] .alert-message > svg {
+  color: light-dark(#a1362a, #ffa196);
+}
+.app-alert {
+  margin: 0 var(--gutter) 12px;
 }
 .calendar {
   color: var(--color-muted-foreground);
@@ -1116,37 +1121,12 @@ input:not([hidden], [type='radio']) {
   background: var(--theme-inset);
 }
 
-.admin-invitation-toast {
-  position: fixed;
-  z-index: 30;
-  inset-inline: var(--gutter);
-  bottom: var(--bottom);
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
+.admin-invitation-alert {
+  align-self: center;
 }
 
-.admin-invitation-toast p {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 16px;
-  font-size: 0.9rem;
-}
-
-.admin-users-error {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 63px;
-  padding: 10px 16px;
-}
-
-.admin-users-error p {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
+.admin-invitation-alert:not(.alert) {
+  position: absolute;
 }
 
 .admin-users-table {

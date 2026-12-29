@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState, type FormEvent } from 'react'
+import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { accountError, type AccessLink, type AccessResult, type User } from '@/lib/account'
 import { messages, type Locale } from '@/lib/locale'
@@ -122,6 +123,13 @@ export function Account({
       <img src="/smiling-plate.webp" width="70" height="70" alt="" />
       <h1>{title}</h1>
       {link?.kind === 'menu' && <p className="access-menu-name">{link.menuName || t.myMenu}</p>}
+      {error && <Alert variant="error">{error}</Alert>}
+      {token && (!link || autoJoin) && !error && <Alert>{t.working}</Alert>}
+      {!token && registeredEmail && !sent && !error && (
+        <Alert variant="success">{t.accountCreated}</Alert>
+      )}
+      {needsNewCode && !error && <Alert>{t.loginCodeUsed}</Alert>}
+      {sent && !error && <Alert>{t.checkEmail}</Alert>}
       {(!token || (link && (!autoJoin || error))) && (
         <form id="account-form" className="account-form" onSubmit={(event) => void submit(event)}>
           <label>
@@ -169,11 +177,6 @@ export function Account({
           )}
         </form>
       )}
-      {token && (!link || autoJoin) && !error && <p role="status">{t.working}</p>}
-      {!token && registeredEmail && !sent && !error && <p role="status">{t.accountCreated}</p>}
-      {needsNewCode && !error && <p role="status">{t.loginCodeUsed}</p>}
-      {sent && !error && <p role="status">{t.checkEmail}</p>}
-      {error && <p role="alert">{error}</p>}
       {login && (sent || needsNewCode) && (
         <Button
           variant="ghost"

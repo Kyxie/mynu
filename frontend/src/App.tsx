@@ -11,6 +11,7 @@ import {
   Plus,
   RefreshCw,
 } from 'lucide-react'
+import { Alert } from './components/ui/alert'
 import { Button } from './components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from './components/ui/drawer'
 import { Calendar } from './components/Calendar'
@@ -482,9 +483,11 @@ function Workspace({
     setExpanded(!expanded)
   }
   const message = error ? (
-    <p role="alert">{t[error]}</p>
+    <Alert className={panel ? undefined : 'app-alert'} variant="error">
+      {t[error]}
+    </Alert>
   ) : busy ? (
-    <p role="status">{t.working}</p>
+    <Alert className={panel ? undefined : 'app-alert'}>{t.working}</Alert>
   ) : null
 
   if (settings) {
@@ -666,9 +669,17 @@ function Workspace({
         </header>
         {!panel && message}
         {loadError && (
-          <button className="retry" onClick={load}>
-            {t.menuUnavailable} <RefreshCw size={17} />
-          </button>
+          <Alert
+            className="app-alert"
+            variant="error"
+            action={
+              <Button size="icon" variant="ghost" aria-label={t.retry} onClick={load}>
+                <RefreshCw size={18} aria-hidden />
+              </Button>
+            }
+          >
+            {t.menuUnavailable}
+          </Alert>
         )}
         <main>
           {calendar ? (
@@ -703,7 +714,7 @@ function Workspace({
           ) : active.owner ? (
             <EmptyMenu camera={camera} library={library} locale={locale} />
           ) : (
-            <p role="status">{t.noDishes}</p>
+            <Alert className="app-alert">{t.noDishes}</Alert>
           )}
         </main>
       </div>
@@ -895,7 +906,7 @@ export function App() {
             {t.retry}
           </Button>
         ) : (
-          <p role="status">{t.working}</p>
+          <Alert>{t.working}</Alert>
         )}
       </main>
     )

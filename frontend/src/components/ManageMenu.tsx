@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Check, ChevronRight, Pencil, UserMinus, X } from 'lucide-react'
+import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
 import { accountError, type Member, type MenuInfo, type MenuInvite } from '@/lib/account'
@@ -70,7 +71,7 @@ export function ActionSheet({
                   />
                 </label>
               )}
-              {error && <p role="alert">{error}</p>}
+              {error && <Alert variant="error">{error}</Alert>}
               <Button
                 type="submit"
                 variant={action.destructive ? 'outline' : 'default'}
@@ -290,6 +291,10 @@ export function ManageMenu({
 
   return (
     <div className="manage-menu">
+      {notice && <Alert variant="success">{notice}</Alert>}
+      {(invitationError || invitationLoadError) && (
+        <Alert variant="error">{invitationError || invitationLoadError}</Alert>
+      )}
       {active && endpoint && (
         <>
           <section aria-labelledby="current-menu-title">
@@ -353,7 +358,7 @@ export function ManageMenu({
                 ))}
               </ul>
             )}
-            {error && <p role="alert">{error}</p>}
+            {error && <Alert variant="error">{error}</Alert>}
           </section>
         </>
       )}
@@ -404,7 +409,6 @@ export function ManageMenu({
             {t.deleteMenu}
           </Button>
         )}
-        {notice && <p role="status">{notice}</p>}
       </div>
       {invitationRows?.length ? (
         <section aria-labelledby="menu-invitations-title">
@@ -412,9 +416,6 @@ export function ManageMenu({
           <ul className="settings-group menu-invitations">{invitationRows}</ul>
         </section>
       ) : null}
-      {(invitationError || invitationLoadError) && (
-        <p role="alert">{invitationError || invitationLoadError}</p>
-      )}
       {action && <ActionSheet action={action} locale={locale} close={() => setAction(undefined)} />}
     </div>
   )

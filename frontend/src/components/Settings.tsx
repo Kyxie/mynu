@@ -11,6 +11,7 @@ import {
   SunMoon,
   type LucideIcon,
 } from 'lucide-react'
+import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
 import { avatarUrl, type User } from '@/lib/account'
@@ -104,27 +105,29 @@ function Notifications({ locale, enabled, change }: NotificationsProps & { local
   }
 
   return (
-    <label className="settings-group notification-row" data-disabled={blocked || requesting}>
-      <span>
+    <>
+      <label className="settings-group notification-row" data-disabled={blocked || requesting}>
         <span className="notification-label" id="notification-label">
           {t.enableNotifications}
         </span>
-        <span className="notification-status" id="notification-status" role="status">
+        <input
+          className="sr-only"
+          type="checkbox"
+          role="switch"
+          aria-labelledby="notification-label"
+          aria-describedby={status ? 'notification-status' : undefined}
+          checked={checked}
+          disabled={blocked || requesting}
+          onChange={() => void toggle()}
+        />
+        <span className="notification-switch" aria-hidden />
+      </label>
+      {status && (
+        <Alert id="notification-status" variant={failed && !blocked ? 'error' : 'info'}>
           {status}
-        </span>
-      </span>
-      <input
-        className="sr-only"
-        type="checkbox"
-        role="switch"
-        aria-labelledby="notification-label"
-        aria-describedby={status ? 'notification-status' : undefined}
-        checked={checked}
-        disabled={blocked || requesting}
-        onChange={() => void toggle()}
-      />
-      <span className="notification-switch" aria-hidden />
-    </label>
+        </Alert>
+      )}
+    </>
   )
 }
 

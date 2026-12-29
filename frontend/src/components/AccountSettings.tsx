@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Pencil, Save } from 'lucide-react'
 import { ActionSheet } from './ManageMenu'
+import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { accountError, avatarUrl, type User } from '@/lib/account'
 import { messages, type Locale } from '@/lib/locale'
@@ -175,7 +176,7 @@ export function AccountSettings({
         >
           {t.deleteAccount}
         </Button>
-        {error && <p role="alert">{error}</p>}
+        {error && <Alert variant="error">{error}</Alert>}
       </div>
       {sheet && (
         <ActionSheet
