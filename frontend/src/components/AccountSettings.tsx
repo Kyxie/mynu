@@ -4,7 +4,8 @@ import { ActionSheet } from './ManageMenu'
 import { Button } from './ui/button'
 import { accountError, avatarUrl, type User } from '@/lib/account'
 import { messages, type Locale } from '@/lib/locale'
-import { MenuRequestError, preparePhoto, request } from '@/lib/menu'
+import { RequestError, request } from '@/lib/api'
+import { preparePhoto } from '@/lib/menu'
 
 export function AccountSettings({
   locale,
@@ -36,7 +37,7 @@ export function AccountSettings({
   }, [photo])
 
   function handleError(error: unknown) {
-    if (error instanceof MenuRequestError && error.status === 401) expired()
+    if (error instanceof RequestError && error.status === 401) expired()
     else setError(accountError(error, locale))
   }
 
@@ -57,7 +58,7 @@ export function AccountSettings({
     try {
       updateUser(await request<User>('account', 'PATCH', form))
     } catch (error) {
-      if (error instanceof MenuRequestError && error.status === 401) expired()
+      if (error instanceof RequestError && error.status === 401) expired()
       else throw error
     }
   }
@@ -201,7 +202,7 @@ export function AccountSettings({
                     try {
                       await request('account', 'DELETE')
                     } catch (error) {
-                      if (!(error instanceof MenuRequestError && error.status === 401)) throw error
+                      if (!(error instanceof RequestError && error.status === 401)) throw error
                     }
                     expired()
                   },

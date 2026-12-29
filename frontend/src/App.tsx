@@ -19,13 +19,10 @@ import { Settings } from './components/Settings'
 import { Account } from './components/Account'
 import { AccountSettings } from './components/AccountSettings'
 import { JoinMenu, ManageMenu } from './components/ManageMenu'
-import {
-  avatarUrl,
-  type AccessResult,
-  type MenuInfo,
-  type UsedLoginCode,
-  type User,
-} from './lib/account'
+import { avatarUrl, type AccessResult, type MenuInfo, type User } from './lib/account'
+import { RequestError, request } from './lib/api'
+import { currentAccount, signOut } from './auth/client'
+import type { UsedLoginCode } from './auth/useLoginCode'
 import { dateKey } from './lib/dates'
 import { initialLocale, messages, saveLocale, type ErrorMessage, type Locale } from './lib/locale'
 import {
@@ -34,16 +31,7 @@ import {
   initialWeekStart,
   savePreference,
 } from './lib/preferences'
-import {
-  MenuRequestError,
-  preparePhoto,
-  photoUrl,
-  request,
-  type Menu,
-  type Slot,
-  type Dish,
-  type Meal,
-} from './lib/menu'
+import { preparePhoto, photoUrl, type Menu, type Slot, type Dish, type Meal } from './lib/menu'
 
 type Panel = 'picker' | 'review' | 'choose' | 'edit'
 type SettingsPage =
@@ -357,7 +345,7 @@ function Workspace({
     loading.current?.abort()
     const controller = new AbortController()
     loading.current = controller
-    request(endpoint, 'GET', undefined, controller.signal)
+    request<Menu>(endpoint, 'GET', undefined, controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) {
           setMenu(result)
@@ -366,10 +354,10 @@ function Workspace({
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
-        if (error instanceof MenuRequestError && error.status === 401) {
+        if (error instanceof RequestError && error.status === 401) {
           expired()
         } else {
-          if (error instanceof MenuRequestError && error.status === 404) {
+          if (error instanceof RequestError && error.status === 404) {
             setMenu({ dishes: [], meals: [] })
           }
           setLoadError(true)
@@ -419,7 +407,7 @@ function Workspace({
       setLoadError(false)
       close()
     } catch (e) {
-      if (e instanceof MenuRequestError) {
+      if (e instanceof RequestError) {
         if (e.status === 401) expired()
         else setError(e.status === 409 ? 'dishInUse' : 'menuUpdateFailed')
       } else {
@@ -452,7 +440,7 @@ function Workspace({
   }
 
   async function mealChange({ date, slot, dish }: Meal, method: 'DELETE' | 'PUT') {
-    const data = await request(`${endpoint}/meals/${date}/${slot}/${dish}`, method)
+    const data = await request<Menu>(`${endpoint}/meals/${date}/${slot}/${dish}`, method)
     setMenu(data)
   }
 
@@ -466,7 +454,7 @@ function Workspace({
           form.append('date', dateKey(day))
           form.append('slot', slot)
         }
-        setMenu(await request(endpoint + '/dishes', 'POST', form))
+        setMenu(await request<Menu>(endpoint + '/dishes', 'POST', form))
         URL.revokeObjectURL(d.url)
         setDrafts(drafts.slice(i + 1))
       }
@@ -727,14 +715,14 @@ function Workspace({
               busy={busy}
               remove={() =>
                 void mutate(async () =>
-                  setMenu(await request(endpoint + '/dishes/' + edit.id, 'DELETE')),
+                  setMenu(await request<Menu>(endpoint + '/dishes/' + edit.id, 'DELETE')),
                 )
               }
               save={(name) =>
                 void mutate(async () => {
                   const form = new FormData()
                   form.append('name', name)
-                  setMenu(await request(endpoint + '/dishes/' + edit.id, 'PATCH', form))
+                  setMenu(await request<Menu>(endpoint + '/dishes/' + edit.id, 'PATCH', form))
                 })
               }
             />
@@ -776,7 +764,7 @@ export function App() {
     const controller = new AbortController()
     async function loadSession() {
       try {
-        const user = await request<User>('account', 'GET', undefined, controller.signal)
+        const user = await currentAccount<User>(controller.signal)
         const menus = await request<MenuInfo[]>('menus', 'GET', undefined, controller.signal)
         if (!controller.signal.aborted) {
           setSession({ user, menus })
@@ -784,7 +772,7 @@ export function App() {
         }
       } catch (error) {
         if (controller.signal.aborted) return
-        if (error instanceof MenuRequestError && error.status === 401) setSession(null)
+        if (error instanceof RequestError && error.status === 401) setSession(null)
         else setError(true)
       }
     }
@@ -903,7 +891,7 @@ export function App() {
         setSession((state) => (state?.user.id === user.id ? { ...state, user } : state))
       }}
       signOut={async () => {
-        await request('sign-out', 'POST')
+        await signOut()
         expired()
       }}
       expired={expired}

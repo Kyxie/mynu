@@ -1,0 +1,112 @@
+package db
+
+import (
+	"database/sql"
+	"os"
+	"path/filepath"
+
+	_ "modernc.org/sqlite"
+)
+
+const schema = `
+CREATE UNIQUE INDEX IF NOT EXISTS one_admin ON users(admin) WHERE admin = 1;
+CREATE TABLE IF NOT EXISTS avatars (
+	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	photo_id TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS menus (
+	id TEXT PRIMARY KEY,
+	owner TEXT NOT NULL REFERENCES users(id),
+	name TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS members (
+	menu_id TEXT NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
+	user_id TEXT NOT NULL REFERENCES users(id),
+	PRIMARY KEY (menu_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS dishes (
+	id TEXT PRIMARY KEY,
+	menu_id TEXT NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
+	name TEXT NOT NULL,
+	UNIQUE (menu_id, id)
+);
+CREATE TABLE IF NOT EXISTS meals (
+	menu_id TEXT NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
+	date TEXT NOT NULL,
+	slot TEXT NOT NULL,
+	dish TEXT NOT NULL,
+	PRIMARY KEY (menu_id, date, slot, dish),
+	FOREIGN KEY (menu_id, dish) REFERENCES dishes(menu_id, id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS links (
+	hash TEXT PRIMARY KEY,
+	email TEXT NOT NULL,
+	kind TEXT NOT NULL CHECK (kind IN ('site', 'menu')),
+	menu_id TEXT REFERENCES menus(id) ON DELETE CASCADE,
+	allows_registration INTEGER NOT NULL,
+	created INTEGER NOT NULL,
+	expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS links_email ON links(email, kind);
+CREATE INDEX IF NOT EXISTS dishes_menu ON dishes(menu_id);
+`
+
+type executor interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+type Queries struct {
+	conn executor
+}
+
+type DB struct {
+	*sql.DB
+	Queries
+}
+
+type Tx struct {
+	*sql.Tx
+	Queries
+}
+
+func Open(dataDir string) (*DB, error) {
+	path := filepath.Join(dataDir, "mynu.db")
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := file.Close(); err != nil {
+		return nil, err
+	}
+	conn, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
+	if err != nil {
+		return nil, err
+	}
+	conn.SetMaxOpenConns(1)
+	return &DB{DB: conn, Queries: Queries{conn}}, nil
+}
+
+func (d *DB) Init() error {
+	_, err := d.Exec(schema)
+	return err
+}
+
+func (d *DB) Begin() (Tx, error) {
+	tx, err := d.DB.Begin()
+	return Tx{Tx: tx, Queries: Queries{tx}}, err
+}
+
+func collect[T any](rows *sql.Rows, scan func(*sql.Rows, *T) error) ([]T, error) {
+	defer rows.Close()
+	items := []T{}
+	for rows.Next() {
+		var item T
+		if err := scan(rows, &item); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}

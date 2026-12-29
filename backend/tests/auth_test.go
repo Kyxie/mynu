@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kyxie/mynu"
+	"github.com/kyxie/mynu/auth"
 )
 
 const adminEmail = "admin@example.test"
@@ -24,7 +25,7 @@ const extraEmail = "extra@example.test"
 
 type sentMail struct {
 	recipient string
-	mynu.Email
+	auth.Email
 }
 
 func testStore(t *testing.T, dataDir, photoDir string) (*mynu.Store, mynu.Config, <-chan sentMail) {
@@ -34,7 +35,7 @@ func testStore(t *testing.T, dataDir, photoDir string) (*mynu.Store, mynu.Config
 		AdminEmail: adminEmail,
 		Origin:     "https://menu.example.test",
 		Secure:     true,
-		SendMail: func(to string, message mynu.Email) error {
+		SendMail: func(to string, message auth.Email) error {
 			deliver <- sentMail{to, message}
 			return nil
 		},
@@ -310,6 +311,10 @@ func TestInvitationsAndMenuPrivacy(t *testing.T) {
 	if len(data.Dishes) != 1 || data.Dishes[0] != publicDish || len(data.Meals) != 0 {
 		t.Fatal("shared menu returned incorrect dishes or exposed private meals")
 	}
+	members := decode[[]user](t, call(t, h, "GET", sharedPath+"/members", nil, guest, 200))
+	if len(members) != 2 || members[1].ID != guestAccount.ID {
+		t.Fatal("member cannot see the shared menu membership")
+	}
 	call(t, h, "GET", "/api/photos/"+publicDish.ID, nil, guest, 200)
 	call(t, h, "GET", "/api/photos/"+privateDish.ID, nil, guest, 404)
 	call(t, h, "GET", privatePath, nil, guest, 404)
@@ -462,12 +467,41 @@ func TestResendRequest(t *testing.T) {
 		w.WriteHeader(200)
 	}))
 	defer server.Close()
-	mail := mynu.ResendMailer(server.URL+"/emails", "test-key", "Mynu <sender@example.test>")
-	if err := mail(guestEmail, mynu.Email{
+	mail := auth.ResendMailer(server.URL+"/emails", "test-key", "Mynu <sender@example.test>")
+	if err := mail(guestEmail, auth.Email{
 		Subject: "Invitation",
 		Text:    "https://menu.example.test/#access/example",
 		HTML:    `<a href="https://menu.example.test/#access/example">Create account</a>`,
 	}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestAuthenticationSurvivesRestart(t *testing.T) {
+	dataDir, photoDir := t.TempDir(), t.TempDir()
+	s, config, deliver := testStore(t, dataDir, photoDir)
+	h := s.Handler()
+	admin := login(t, h, deliver, adminEmail)
+	call(t, h, "POST", "/api/invitations", map[string]string{"email": guestEmail}, admin, 204)
+	guestToken := mailedToken(t, deliver, guestEmail)
+	register(t, h, guestToken, "Guest")
+	call(t, h, "POST", "/api/sign-in", map[string]string{"email": guestEmail}, nil, 202)
+	staleCode := mailedCode(t, deliver, guestEmail)
+	call(t, h, "POST", "/api/invitations", map[string]string{"email": extraEmail}, admin, 204)
+	pendingToken := mailedToken(t, deliver, extraEmail)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := mynu.Open(dataDir, photoDir, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	h = reopened.Handler()
+	call(t, h, "GET", "/api/account", nil, admin, 200)
+	register(t, h, pendingToken, "Extra")
+	call(t, h, "POST", "/api/sign-in/verify", map[string]string{"email": guestEmail, "code": staleCode}, nil, 400)
+	guest := login(t, h, deliver, guestEmail)
+	call(t, h, "GET", "/api/account", nil, guest, 200)
 }

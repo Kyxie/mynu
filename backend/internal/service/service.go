@@ -1,0 +1,65 @@
+package service
+
+import (
+	"encoding/hex"
+	"strings"
+	"sync"
+	"unicode/utf8"
+
+	"github.com/kyxie/mynu/auth"
+	"github.com/kyxie/mynu/internal/db"
+)
+
+type Service struct {
+	mu       sync.Mutex
+	db       *db.DB
+	photoDir string
+	origin   string
+	sendMail auth.Mailer
+}
+
+func New(db *db.DB, photoDir, origin string, sendMail auth.Mailer) *Service {
+	return &Service{db: db, photoDir: photoDir, origin: origin, sendMail: sendMail}
+}
+
+type Error string
+
+func (e Error) Error() string { return string(e) }
+
+const (
+	ErrMenuNotFound       Error = "menu-not-found"
+	ErrDishNotFound       Error = "dish-not-found"
+	ErrDishInUse          Error = "dish-in-use"
+	ErrPhotoNotFound      Error = "photo-not-found"
+	ErrInvalidName        Error = "invalid-name"
+	ErrInvalidMeal        Error = "invalid-meal"
+	ErrInvalidEmail       Error = "invalid-email"
+	ErrSignInRequired     Error = "sign-in-required"
+	ErrAdminRequired      Error = "admin-required"
+	ErrAdminAccount       Error = "admin-account"
+	ErrInvalidLink        Error = "invalid-link"
+	ErrDifferentAccount   Error = "different-account"
+	ErrInvitationRequired Error = "site-invitation-required"
+	ErrAlreadyRegistered  Error = "already-registered"
+	ErrAlreadyMember      Error = "already-member"
+	ErrMailLimit          Error = "try-later"
+	ErrDeliveryFailed     Error = "delivery-failed"
+)
+
+func newID() string { return auth.NewToken(16) }
+
+func validID(id string) bool {
+	if len(id) != 32 {
+		return false
+	}
+	_, err := hex.DecodeString(id)
+	return err == nil
+}
+
+func Name(value string) (string, error) {
+	name := strings.TrimSpace(value)
+	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 80 {
+		return "", ErrInvalidName
+	}
+	return name, nil
+}

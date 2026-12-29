@@ -4,7 +4,7 @@ import { Button } from './ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
 import { accountError, type Member, type MenuInfo, type MenuInvite } from '@/lib/account'
 import { messages, type Locale } from '@/lib/locale'
-import { request } from '@/lib/menu'
+import { request } from '@/lib/api'
 
 type Action = {
   title: string

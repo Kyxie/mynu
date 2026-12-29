@@ -1,16 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from './ui/button'
-import {
-  accountError,
-  type AccessLink,
-  type AccessResult,
-  type LoginResult,
-  type UsedLoginCode,
-} from '@/lib/account'
+import { accountError, type AccessLink, type AccessResult, type User } from '@/lib/account'
 import { messages, type Locale } from '@/lib/locale'
-import { MenuRequestError, request } from '@/lib/menu'
-
-const resendCooldown = 60_000
+import { RequestError } from '@/lib/api'
+import { acceptInvitation, previewInvitation, signOut, verifyLoginCode } from '@/auth/client'
+import { useLoginCode, type UsedLoginCode } from '@/auth/useLoginCode'
 
 export function Account({
   locale,
@@ -36,52 +30,38 @@ export function Account({
   const [error, setError] = useState<string>()
   const [differentAccount, setDifferentAccount] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [resendTimes, setResendTimes] = useState(() => new Map<string, number>())
-  const [now, setNow] = useState(Date.now)
   const [email, setEmail] = useState(registeredEmail)
-  const codeInput = useRef<HTMLInputElement>(null)
   const login = !token || (link && !link.newUser && !signedIn)
   const loginEmail = link?.email ?? email
-  const normalizedEmail = loginEmail.trim().toLowerCase()
-  const requestResendAt = resendTimes.get(normalizedEmail)
-  const sent = requestResendAt !== undefined
-  const needsNewCode = login && !sent && usedCode?.email === normalizedEmail
-  const resendAt = requestResendAt ?? (needsNewCode ? usedCode.resendAt : undefined)
-  const remainingSeconds = Math.max(0, Math.ceil(((resendAt ?? now) - now) / 1000))
-  const coolingDown = remainingSeconds > 0
+  const {
+    codeInput,
+    normalizedEmail,
+    sent,
+    needsNewCode,
+    remainingSeconds,
+    coolingDown,
+    refreshCooldown,
+    send,
+  } = useLoginCode(loginEmail, login ? usedCode : undefined)
 
   useEffect(() => {
     if (!token) return
     const controller = new AbortController()
-    request<AccessLink>('access/preview', 'POST', { token }, controller.signal)
+    previewInvitation<AccessLink>(token, controller.signal)
       .then(setLink)
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         setError(accountError(error, locale))
-        setDifferentAccount(error instanceof MenuRequestError && error.status === 409)
+        setDifferentAccount(error instanceof RequestError && error.status === 409)
       })
     return () => controller.abort()
   }, [locale, token])
-
-  useEffect(() => {
-    if (resendTimes.size) codeInput.current?.focus()
-  }, [resendTimes])
-
-  useEffect(() => {
-    if (!coolingDown) return
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [coolingDown, resendAt])
 
   async function sendCode(resend = false) {
     setBusy(true)
     setError(undefined)
     try {
-      await request(resend ? 'sign-in/resend' : 'sign-in', 'POST', { email: loginEmail })
-      if (resend && codeInput.current) codeInput.current.value = ''
-      const receivedAt = Date.now()
-      setNow(receivedAt)
-      setResendTimes((times) => new Map(times).set(normalizedEmail, receivedAt + resendCooldown))
+      await send(resend)
     } catch (error) {
       setError(accountError(error, locale))
     } finally {
@@ -100,21 +80,14 @@ export function Account({
     setError(undefined)
     try {
       if (login) {
-        const result = await request<LoginResult>('sign-in/verify', 'POST', {
-          email: loginEmail,
-          code: String(fields.get('code') ?? '').trim(),
-        })
-        const nextCodeAt =
-          result.resendAfterSeconds === undefined
-            ? (resendAt ?? Date.now())
-            : Date.now() + result.resendAfterSeconds * 1000
-        await complete(result, nextCodeAt)
-      } else {
-        const result = await request<AccessResult>('access/accept', 'POST', {
-          token: token ?? '',
-          name: String(fields.get('name') ?? ''),
-        })
-        if (link?.newUser) onRegistered(result)
+        const result = await verifyLoginCode<User>(
+          loginEmail,
+          String(fields.get('code') ?? '').trim(),
+        )
+        await complete(result, Date.now() + result.resendAfterSeconds * 1000)
+      } else if (token && link) {
+        const result = await acceptInvitation<AccessResult>(token, String(fields.get('name') ?? ''))
+        if (link.newUser) onRegistered(result)
         else await complete(result)
       }
     } catch (error) {
@@ -152,7 +125,7 @@ export function Account({
               value={loginEmail}
               onChange={(event) => {
                 setEmail(event.target.value)
-                setNow(Date.now())
+                refreshCooldown()
                 setError(undefined)
               }}
               readOnly={Boolean(link) || busy}
@@ -209,7 +182,7 @@ export function Account({
           onClick={async () => {
             setBusy(true)
             try {
-              await request('sign-out', 'POST')
+              await signOut()
               window.location.reload()
             } catch (error) {
               setError(accountError(error, locale))

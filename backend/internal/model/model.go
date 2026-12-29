@@ -1,0 +1,66 @@
+package model
+
+import (
+	"slices"
+	"time"
+
+	"github.com/kyxie/mynu/auth"
+)
+
+type User struct {
+	auth.Account
+	Avatar string `json:"avatar,omitempty"`
+}
+
+type Dish struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type Meal struct {
+	Date string `json:"date"`
+	Slot string `json:"slot"`
+	Dish string `json:"dish"`
+}
+
+func (m Meal) Valid() bool {
+	_, err := time.Parse(time.DateOnly, m.Date)
+	return err == nil && slices.Contains([]string{"breakfast", "lunch", "dinner", "snack"}, m.Slot)
+}
+
+type Menu struct {
+	Dishes []Dish `json:"dishes"`
+	Meals  []Meal `json:"meals"`
+}
+
+type MenuInfo struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Owner bool   `json:"owner"`
+}
+
+type Member struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Owner bool   `json:"owner"`
+}
+
+type Invitation struct {
+	Email     string  `json:"email"`
+	Kind      string  `json:"kind"`
+	MenuID    *string `json:"-"`
+	MenuName  string  `json:"menuName,omitempty"`
+	NewUser   bool    `json:"newUser"`
+	CanCreate bool    `json:"-"`
+}
+
+type PendingMenu struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Owner string `json:"owner"`
+}
+
+type AccessResult struct {
+	User   User    `json:"user"`
+	MenuID *string `json:"menuId,omitempty"`
+}

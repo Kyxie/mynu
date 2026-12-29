@@ -1,0 +1,22 @@
+package auth
+
+const schema = `
+CREATE TABLE IF NOT EXISTS users (
+	id TEXT PRIMARY KEY,
+	email TEXT NOT NULL UNIQUE,
+	name TEXT NOT NULL,
+	admin INTEGER NOT NULL DEFAULT 0 CHECK (admin IN (0, 1))
+);
+CREATE TABLE IF NOT EXISTS sessions (
+	hash TEXT PRIMARY KEY,
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	expires INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS login_codes (
+	email TEXT PRIMARY KEY REFERENCES users(email) ON DELETE CASCADE,
+	hash TEXT NOT NULL,
+	created INTEGER NOT NULL,
+	expires INTEGER NOT NULL,
+	attempts_left INTEGER NOT NULL
+);
+`

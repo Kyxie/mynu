@@ -38,6 +38,10 @@ Use Docker Compose with `watch` and `restart` support, just, Node from `.nvmrc`,
 
 Copy `.env.example` to `.env` and set `MYNU_ADMIN_EMAIL`, `MYNU_MAIL_FROM`, and `RESEND_API_KEY`. Run `just dev`, open http://localhost:5173, and log in with the configured administrator email. Development sends real emails through Resend. Vite proxies the API through http://127.0.0.1:8181. The development database and photos live in their own Docker volumes, mounted at `/data` and `/photos`.
 
+See [Reusing authentication](docs/auth.md) for the Go package and React client.
+
+The Go backend runs in one process. `backend/main.go` wires the embedded PWA and application dependencies. `backend/internal/httpapi` handles HTTP, `backend/internal/service` owns application rules and transactions, and `backend/internal/db` owns the application schema and queries. Menus, dishes, and meals share one service because they share ownership and storage rules. Invitations and account profiles have separate files within each layer.
+
 ## Deployment on the N100
 
 1. The owner runs `just release`, `just minor` or `just major` to push the branch and a semantic version tag. The first patch is `v0.0.1`. GitHub Actions verifies and publishes amd64 and arm64 images to GHCR. Make the package public for anonymous pulls or sign in on the N100 with `read:packages`.

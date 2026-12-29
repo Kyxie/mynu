@@ -1,6 +1,7 @@
-package mynu
+package auth
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -19,36 +20,29 @@ const codeLifetime = 10 * time.Minute
 const codeCooldown = time.Minute
 const codeAttempts = 5
 
-func (s *Store) codeHash(email, code string) string {
+var ErrInvalidCode = errors.New("invalid login code")
+
+func (s *Service) codeHash(email, code string) string {
 	mac := hmac.New(sha256.New, s.codeKey)
 	mac.Write([]byte(email + "\x00" + code))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func (s *Store) signIn(w http.ResponseWriter, r *http.Request) {
-	var input struct{ Email string }
-	if !readJSON(w, r, &input) {
-		return
-	}
-	email := emailAddress(input.Email)
+// RequestCode queues a code for a known account when the send limits allow it.
+// Unknown addresses and throttled requests return the same result as a send.
+func (s *Service) RequestCode(ctx context.Context, address string, resend bool) error {
+	email := NormalizeEmail(address)
 	if email == "" {
-		http.Error(w, "invalid-email", 400)
-		return
+		return ErrInvalidEmail
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		internalError(w)
-		return
+		return err
 	}
 	defer tx.Rollback()
-	exists, err := accountExists(tx, email)
-	if err != nil {
-		internalError(w)
-		return
-	}
-	if !exists {
-		w.WriteHeader(202)
-		return
+	exists, err := AccountExists(tx, email)
+	if err != nil || !exists {
+		return err
 	}
 	now := time.Now()
 	var previousHash string
@@ -57,30 +51,24 @@ func (s *Store) signIn(w http.ResponseWriter, r *http.Request) {
 	err = tx.QueryRow("SELECT hash, created, expires, attempts_left FROM login_codes WHERE email = ?", email).
 		Scan(&previousHash, &sentAt, &expires, &attempts)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		internalError(w)
-		return
+		return err
 	}
-	resend := r.URL.Path == "/api/sign-in/resend"
 	if (!resend && expires > now.Unix() && attempts > 0) || sentAt > now.Add(-codeCooldown).Unix() {
-		w.WriteHeader(202)
-		return
+		return nil
 	}
 	var recent int
 	err = tx.QueryRow("SELECT COUNT(*) FROM login_codes WHERE created > ?", now.Add(-codeCooldown).Unix()).Scan(&recent)
 	if err != nil {
-		internalError(w)
-		return
+		return err
 	}
 	if recent >= 10 {
-		w.WriteHeader(202)
-		return
+		return nil
 	}
 	var code, hash string
 	for {
 		number, err := rand.Int(rand.Reader, big.NewInt(1000000))
 		if err != nil {
-			internalError(w)
-			return
+			return err
 		}
 		code = fmt.Sprintf("%06d", number.Int64())
 		hash = s.codeHash(email, code)
@@ -93,43 +81,40 @@ func (s *Store) signIn(w http.ResponseWriter, r *http.Request) {
 		VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET
 		hash = excluded.hash, created = excluded.created, expires = excluded.expires, attempts_left = excluded.attempts_left`,
 		email, hash, created, now.Add(codeLifetime).Unix(), codeAttempts)
-	if err != nil || tx.Commit() != nil {
-		internalError(w)
-		return
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
 	}
 	go func() {
-		message := emailContent{
-			Subject: "Your Mynu login code",
-			Title:   "Your login code",
-			Intro:   "Enter this code in Mynu to log in.",
-			Code:    code,
-			Note:    fmt.Sprintf("This code expires in %d minutes. If you didn’t request it, you can ignore this email.", int(codeLifetime.Minutes())),
-		}
-		if err := s.sendEmail(email, message); err != nil {
+		if err := s.config.SendLoginCode(email, code, codeLifetime); err != nil {
 			s.db.Exec("DELETE FROM login_codes WHERE email = ? AND hash = ? AND created = ?", email, hash, created)
 			log.Print("Could not deliver login code")
 		}
 	}()
-	w.WriteHeader(202)
+
+	return nil
 }
 
-func (s *Store) verifyCode(w http.ResponseWriter, r *http.Request) {
-	var input struct{ Email, Code string }
-	if !readJSON(w, r, &input) {
-		return
-	}
-	email, code := emailAddress(input.Email), strings.TrimSpace(input.Code)
+type Login struct {
+	Account            Account
+	Cookie             *http.Cookie
+	ResendAfterSeconds int64
+}
+
+// VerifyCode consumes a valid code and replaces the session in the same transaction.
+func (s *Service) VerifyCode(r *http.Request, address, code string) (Login, error) {
+	email, code := NormalizeEmail(address), strings.TrimSpace(code)
 	if email == "" || len(code) != 6 || strings.Trim(code, "0123456789") != "" {
-		http.Error(w, "invalid-code", 400)
-		return
+		return Login{}, ErrInvalidCode
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.db.BeginTx(r.Context(), nil)
 	if err != nil {
-		internalError(w)
-		return
+		return Login{}, err
 	}
 	defer tx.Rollback()
-	u := user{Email: email}
+	u := Account{Email: email}
 	var hash string
 	var attempts int
 	var sentAt int64
@@ -138,12 +123,10 @@ func (s *Store) verifyCode(w http.ResponseWriter, r *http.Request) {
 		WHERE c.email = ? AND c.expires > ? AND c.attempts_left > 0`, email, time.Now().Unix()).
 		Scan(&u.ID, &u.Name, &u.Admin, &hash, &attempts, &sentAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, "invalid-code", 400)
-		return
+		return Login{}, ErrInvalidCode
 	}
 	if err != nil {
-		internalError(w)
-		return
+		return Login{}, err
 	}
 	valid := hmac.Equal([]byte(hash), []byte(s.codeHash(email, code)))
 	attempts--
@@ -151,25 +134,21 @@ func (s *Store) verifyCode(w http.ResponseWriter, r *http.Request) {
 		attempts = 0
 	}
 	if _, err := tx.Exec("UPDATE login_codes SET attempts_left = ? WHERE email = ?", attempts, email); err != nil {
-		internalError(w)
-		return
+		return Login{}, err
 	}
 	var session string
 	if valid {
-		session, err = startSession(tx, r, u.ID)
+		session, err = s.startSession(tx, r, u.ID)
+		if err != nil {
+			return Login{}, err
+		}
 	}
-	if err != nil || tx.Commit() != nil {
-		internalError(w)
-		return
+	if err := tx.Commit(); err != nil {
+		return Login{}, err
 	}
 	if !valid {
-		http.Error(w, "invalid-code", 400)
-		return
+		return Login{}, ErrInvalidCode
 	}
-	s.setSession(w, session, int(sessionLifetime.Seconds()))
 	remaining := max(0, sentAt+int64(codeCooldown/time.Second)-time.Now().Unix())
-	writeJSON(w, struct {
-		User               user  `json:"user"`
-		ResendAfterSeconds int64 `json:"resendAfterSeconds"`
-	}{u, remaining})
+	return Login{u, s.cookie(session, int(sessionLifetime.Seconds())), remaining}, nil
 }
