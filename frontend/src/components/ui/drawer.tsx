@@ -3,7 +3,9 @@ import { Drawer as DrawerPrimitive } from 'vaul'
 import { cn } from '@/lib/utils'
 
 export const Drawer = DrawerPrimitive.Root
+export const DrawerTrigger = DrawerPrimitive.Trigger
 export const DrawerTitle = DrawerPrimitive.Title
+export const DrawerClose = DrawerPrimitive.Close
 export function DrawerContent({
   className,
   children,
@@ -21,7 +23,10 @@ export function DrawerContent({
         )}
         {...props}
       >
-        <div aria-hidden className="mx-auto my-3 h-[5px] w-9 shrink-0 rounded-full bg-[#7b736f]" />
+        <div
+          aria-hidden
+          className="mx-auto my-3 h-[5px] w-9 shrink-0 rounded-full bg-[var(--theme-outline)]"
+        />
         <div className="overflow-y-auto overscroll-contain px-5">{children}</div>
       </DrawerPrimitive.Content>
     </DrawerPrimitive.Portal>

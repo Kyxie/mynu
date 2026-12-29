@@ -1,10 +1,13 @@
 import { useRef } from 'react'
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
 import { Button } from './ui/button'
-import { dateKey, monthGrid, moveMonth } from '@/lib/dates'
+import { dateKey, monthGrid, moveMonth, type WeekStart } from '@/lib/dates'
+import { messages, type Locale } from '@/lib/locale'
 import { photoUrl, slots, type Menu, type Slot, type Meal } from '@/lib/menu'
 
 type Props = {
+  locale: Locale
+  weekStart: WeekStart
   day: Date
   today: Date
   select: (date: Date) => void
@@ -15,10 +18,26 @@ type Props = {
   remove: (meal: Meal) => void
   busy: boolean
 }
-export function Calendar({ day, today, select, expanded, toggle, menu, add, remove, busy }: Props) {
+export function Calendar({
+  locale,
+  weekStart,
+  day,
+  today,
+  select,
+  expanded,
+  toggle,
+  menu,
+  add,
+  remove,
+  busy,
+}: Props) {
+  const t = messages[locale]
   const selected = dateKey(day)
   const dates = new Set(menu.meals.map((meal) => meal.date))
   const dishes = new Map(menu.dishes.map((d) => [d.id, d]))
+  const grid = expanded ? monthGrid(day, weekStart) : []
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: locale === 'en' ? 'narrow' : 'short' })
+  const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: 'long' })
   const start = useRef(0)
   return (
     <div className={expanded ? 'calendar' : 'calendar collapsed'}>
@@ -34,17 +53,19 @@ export function Calendar({ day, today, select, expanded, toggle, menu, add, remo
           }}
         >
           <div className="weekdays" aria-hidden>
-            {[...'MTWTFSS'].map((name, i) => (
-              <span key={i}>{name}</span>
+            {grid.slice(0, 7).map((date) => (
+              <span key={date.getDay()}>{weekday.format(date)}</span>
             ))}
           </div>
           <div className="days">
-            {monthGrid(day).map((date) => {
+            {grid.map((date) => {
               const key = dateKey(date)
+              const hasMeals = dates.has(key)
+              const label = fullDate.format(date)
               return (
                 <button
                   key={key}
-                  aria-label={date.toLocaleDateString('en-US', { dateStyle: 'long' })}
+                  aria-label={hasMeals ? `${label} · ${t.mealsRecorded}` : label}
                   aria-pressed={key === selected}
                   aria-current={dateKey(today) === key ? 'date' : undefined}
                   data-other={date.getMonth() !== day.getMonth()}
@@ -52,7 +73,7 @@ export function Calendar({ day, today, select, expanded, toggle, menu, add, remo
                 >
                   <span>
                     {date.getDate()}
-                    {dates.has(key) && <i aria-label="Meals recorded" />}
+                    {hasMeals && <i aria-hidden />}
                   </span>
                 </button>
               )
@@ -62,18 +83,18 @@ export function Calendar({ day, today, select, expanded, toggle, menu, add, remo
             <Button
               size="icon"
               variant="ghost"
-              aria-label="Previous month"
+              aria-label={t.previousMonth}
               onClick={() => select(moveMonth(day, -1))}
             >
               <ChevronLeft size={18} />
             </Button>
-            <button className="handle" aria-label="Collapse calendar" onClick={toggle}>
+            <button className="handle" aria-label={t.collapseCalendar} onClick={toggle}>
               <span />
             </button>
             <Button
               size="icon"
               variant="ghost"
-              aria-label="Next month"
+              aria-label={t.nextMonth}
               onClick={() => select(moveMonth(day, 1))}
             >
               <ChevronRight size={18} />
@@ -85,12 +106,12 @@ export function Calendar({ day, today, select, expanded, toggle, menu, add, remo
         {slots.map((slot) => (
           <section key={slot}>
             <div className="flex min-h-16 items-center justify-between">
-              <h2>{slot}</h2>
+              <h2>{t.slots[slot]}</h2>
               <Button
                 variant="ghost"
                 size="icon"
                 className="meal-add"
-                aria-label={'Add ' + slot}
+                aria-label={t.addToSlot(t.slots[slot])}
                 onClick={() => add(slot)}
               >
                 <Plus size={20} strokeWidth={2.5} />
@@ -108,7 +129,7 @@ export function Calendar({ day, today, select, expanded, toggle, menu, add, remo
                       variant="ghost"
                       size="icon"
                       disabled={busy}
-                      aria-label={'Remove ' + dish.name + ' from ' + slot}
+                      aria-label={t.removeFromSlot(dish.name, t.slots[slot])}
                       onClick={() => remove(meal)}
                     >
                       <Minus size={18} />

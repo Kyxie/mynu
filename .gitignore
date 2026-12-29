@@ -9,3 +9,5 @@ backend/static/*
 *.log
 .DS_Store
 /photos/
+/docs/art/CodeNewRoman.zip
+/docs/art/hanchanhuoheiti.otf

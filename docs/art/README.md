@@ -1,5 +1,9 @@
 # Mynu illustrations
 
+## Typeface
+
+The original `CodeNewRoman.zip` and `hanchanhuoheiti.otf` are stored locally alongside this document. Code New Roman Mono supplies regular and bold Latin text in WOFF2. Hanchan Huoheiti supplies Chinese characters and punctuation from a single static face. The browser synthesizes bold from that face when the interface requests it. Its WOFF file retains the full character map and loads in Chromium versions with a smaller WOFF2 decoding limit. The PWA downloads and caches it when needed. The [Code New Roman license](../../frontend/public/licenses/code-new-roman.txt) and [Hanchan Huoheiti license](../../frontend/public/licenses/hanchanhuoheiti.txt) ship with the app.
+
 ## Empty menu
 
 [Original transparent PNG](steaming-pot.png) · [WebP for the PWA](../../frontend/public/steaming-pot.webp)

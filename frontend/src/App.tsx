@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import {
   ArrowDownAZ,
@@ -15,8 +16,12 @@ import { Button } from './components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from './components/ui/drawer'
 import { Calendar } from './components/Calendar'
 import { PhotoPicker, PhotoReview, DishEditor, EmptyMenu, type Draft } from './components/Photos'
+import { Settings } from './components/Settings'
 import { dateKey } from './lib/dates'
+import { initialLocale, messages, saveLocale, type ErrorMessage, type Locale } from './lib/locale'
+import { initialTheme, initialWeekStart, savePreference } from './lib/preferences'
 import {
+  MenuRequestError,
   preparePhoto,
   photoUrl,
   request,
@@ -27,19 +32,31 @@ import {
 } from './lib/menu'
 
 type Panel = 'picker' | 'review' | 'choose' | 'edit'
+type SettingsPage = '#settings' | '#settings/personalization'
+type PageSlide = 'forward' | 'back'
+
+function settingsPage() {
+  const hash = window.location.hash
+  if (hash === '#settings/language') return '#settings/personalization'
+  return hash === '#settings' || hash === '#settings/personalization' ? hash : null
+}
+
 function Navigation({
   calendar,
+  locale,
   go,
   add,
 }: {
   calendar: boolean
+  locale: Locale
   go: (calendar: boolean) => void
   add: () => void
 }) {
+  const t = messages[locale]
   return (
-    <nav aria-label="Main" className="dock glass">
+    <nav aria-label={t.mainNavigation} className="dock glass">
       <button
-        aria-label="My menu"
+        aria-label={t.myMenu}
         aria-current={!calendar ? 'page' : undefined}
         onClick={() => go(false)}
       >
@@ -57,11 +74,11 @@ function Navigation({
           <path d="m9.3 10 7.8 1.3m-7.8 2.6 7.8 1.3" strokeWidth="1.55" />
         </svg>
       </button>
-      <Button size="custom" className="size-14" aria-label="Add dishes" onClick={add}>
+      <Button size="custom" className="size-14" aria-label={t.addDishes} onClick={add}>
         <Plus size={29} strokeWidth={2.35} />
       </Button>
       <button
-        aria-label="Calendar"
+        aria-label={t.calendar}
         aria-current={calendar ? 'page' : undefined}
         onClick={() => go(true)}
       >
@@ -93,11 +110,20 @@ function Navigation({
   )
 }
 
-function SortMenu({ alpha, sort }: { alpha: boolean; sort: (value: boolean) => void }) {
+function SortMenu({
+  alpha,
+  sort,
+  locale,
+}: {
+  alpha: boolean
+  sort: (value: boolean) => void
+  locale: Locale
+}) {
+  const t = messages[locale]
   return (
     <Dropdown.Root>
       <Dropdown.Trigger asChild>
-        <Button variant="glass" size="icon" aria-label="Sort dishes">
+        <Button variant="glass" size="icon" aria-label={t.sortDishes}>
           <Ellipsis strokeWidth={3} size={21} />
         </Button>
       </Dropdown.Trigger>
@@ -106,7 +132,7 @@ function SortMenu({ alpha, sort }: { alpha: boolean; sort: (value: boolean) => v
           {[false, true].map((value) => (
             <Dropdown.Item key={String(value)} onSelect={() => sort(value)}>
               {value ? <ArrowDownAZ size={18} /> : <Clock3 size={18} />}
-              {value ? 'Name' : 'Newest first'}
+              {value ? t.name : t.newestFirst}
               {value === alpha && <Check className="ml-auto" size={16} />}
             </Dropdown.Item>
           ))}
@@ -141,6 +167,16 @@ function DishGrid({
 }
 
 export function App() {
+  const [locale, setLocale] = useState(initialLocale)
+  const [theme, setTheme] = useState(initialTheme)
+  const [weekStart, setWeekStart] = useState(initialWeekStart)
+  const t = messages[locale]
+  const [{ page: settings, slide }, setSettings] = useState<{
+    page: SettingsPage | null
+    slide?: PageSlide
+  }>(() => ({ page: settingsPage() }))
+  const settingsTarget = useRef(settings)
+  const viewTransition = useRef<ViewTransition | null>(null)
   const [menu, setMenu] = useState<Menu>({ dishes: [], meals: [] })
   const [calendar, setCalendar] = useState(false)
   const [expanded, setExpanded] = useState(true)
@@ -152,11 +188,101 @@ export function App() {
   const [slot, setSlot] = useState<Slot>()
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<ErrorMessage>()
   const [loadError, setLoadError] = useState(false)
   const camera = useRef<HTMLInputElement>(null)
   const library = useRef<HTMLInputElement>(null)
+  const avatar = useRef<HTMLButtonElement>(null)
+  const menuScroll = useRef<number | null>(null)
   const loading = useRef<AbortController | null>(null)
+
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    const system = window.matchMedia('(prefers-color-scheme: dark)')
+    const updateColor = () => {
+      if (color) color.content = getComputedStyle(root).backgroundColor
+    }
+    root.dataset.theme = theme
+    updateColor()
+    system.addEventListener('change', updateColor)
+    return () => system.removeEventListener('change', updateColor)
+  }, [theme])
+
+  useEffect(() => {
+    document.documentElement.lang = locale
+  }, [locale])
+
+  const navigateSettings = useCallback((page: SettingsPage | null) => {
+    const previous = settingsTarget.current
+    if (page === previous) return
+    settingsTarget.current = page
+
+    const previousDepth = previous?.split('/').length ?? 0
+    const nextDepth = page?.split('/').length ?? 0
+    const direction = nextDepth < previousDepth ? 'back' : 'forward'
+    const root = document.documentElement
+    viewTransition.current?.skipTransition()
+    viewTransition.current = null
+    delete root.dataset.settingsSlide
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setSettings({ page })
+      return
+    }
+    if (!document.startViewTransition) {
+      setSettings({ page, slide: direction })
+      return
+    }
+
+    root.dataset.settingsSlide = direction
+    const transition = document.startViewTransition(() => {
+      if (viewTransition.current === transition) flushSync(() => setSettings({ page }))
+    })
+    viewTransition.current = transition
+    const clear = () => {
+      if (viewTransition.current !== transition) return
+      viewTransition.current = null
+      delete root.dataset.settingsSlide
+    }
+    void transition.ready.catch(() => {})
+    void transition.finished.then(clear, clear)
+  }, [])
+
+  useEffect(() => {
+    const sync = () => navigateSettings(settingsPage())
+    window.addEventListener('popstate', sync)
+    return () => window.removeEventListener('popstate', sync)
+  }, [navigateSettings])
+
+  useLayoutEffect(() => {
+    if (settings === null && menuScroll.current !== null) {
+      window.scrollTo(0, menuScroll.current)
+      avatar.current?.focus({ preventScroll: true })
+      menuScroll.current = null
+    }
+  }, [settings])
+
+  function openSettings(page: SettingsPage) {
+    if (settingsPage() === page) return
+    if (!settings) menuScroll.current = window.scrollY
+    window.history.pushState({ mynuSettings: true }, '', page)
+    navigateSettings(page)
+  }
+
+  function backFromSettings() {
+    if (window.history.state?.mynuSettings) {
+      window.history.back()
+    } else {
+      const page = settings === '#settings/personalization' ? '#settings' : null
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search + (page ?? ''),
+      )
+      navigateSettings(page)
+    }
+  }
 
   function load() {
     loading.current?.abort()
@@ -201,7 +327,7 @@ export function App() {
     setDrafts([])
     setSlot(undefined)
     setEdit(undefined)
-    setError('')
+    setError(undefined)
     open(null)
   }
 
@@ -209,17 +335,17 @@ export function App() {
     if (busy) return
     loading.current?.abort()
     setBusy(true)
-    setError('')
+    setError(undefined)
     try {
       await action()
       setLoadError(false)
       close()
     } catch (e) {
-      setError(
-        e instanceof Error && !(e instanceof TypeError)
-          ? e.message
-          : 'Connection failed. Try again.',
-      )
+      if (e instanceof MenuRequestError) {
+        setError(e.status === 409 ? 'dishInUse' : 'menuUpdateFailed')
+      } else {
+        setError(e instanceof TypeError ? 'connectionFailed' : 'menuUpdateFailed')
+      }
     } finally {
       setBusy(false)
     }
@@ -229,7 +355,7 @@ export function App() {
     if (!files?.length || busy) return
     const list = Array.from(files)
     setBusy(true)
-    setError('')
+    setError(undefined)
     const items: Draft[] = []
     try {
       for (const file of list) {
@@ -240,7 +366,7 @@ export function App() {
       open('review')
     } catch {
       items.forEach((d) => URL.revokeObjectURL(d.url))
-      setError('Could not open photo. Choose a JPEG, PNG or WebP image.')
+      setError('photoOpenFailed')
     } finally {
       setBusy(false)
     }
@@ -268,12 +394,56 @@ export function App() {
     })
   }
 
-  const dishes = alpha ? menu.dishes.toSorted((a, b) => a.name.localeCompare(b.name)) : menu.dishes
+  const dishes = alpha
+    ? menu.dishes.toSorted((a, b) => a.name.localeCompare(b.name, locale))
+    : menu.dishes
   const toggle = () => {
     if (expanded) select(new Date())
     setExpanded(!expanded)
   }
-  const message = error ? <p role="alert">{error}</p> : busy ? <p role="status">Working…</p> : null
+  const message = error ? (
+    <p role="alert">{t[error]}</p>
+  ) : busy ? (
+    <p role="status">{t.working}</p>
+  ) : null
+
+  if (settings) {
+    return (
+      <Settings
+        key={settings}
+        locale={locale}
+        dishCount={menu.dishes.length}
+        slide={slide}
+        personalization={
+          settings === '#settings/personalization'
+            ? {
+                theme,
+                weekStart,
+                changeTheme: (value) => {
+                  savePreference('theme', value)
+                  setTheme(value)
+                },
+                changeWeekStart: (value) => {
+                  savePreference('weekStart', value)
+                  setWeekStart(value)
+                },
+                changeLocale: (value) => {
+                  saveLocale(value)
+                  setLocale(value)
+                },
+              }
+            : undefined
+        }
+        openPersonalization={() => openSettings('#settings/personalization')}
+        manageMenu={() => {
+          setCalendar(false)
+          menuScroll.current = 0
+          backFromSettings()
+        }}
+        back={backFromSettings}
+      />
+    )
+  }
 
   return (
     <>
@@ -283,7 +453,7 @@ export function App() {
         ref={camera}
         accept="image/*"
         capture="environment"
-        aria-label="Camera"
+        aria-label={t.camera}
         onChange={(e) => {
           void pick(e.target.files)
           e.target.value = ''
@@ -295,48 +465,57 @@ export function App() {
         ref={library}
         accept="image/*"
         multiple
-        aria-label="Photo library"
+        aria-label={t.photoLibrary}
         onChange={(e) => {
           void pick(e.target.files)
           e.target.value = ''
         }}
       />
-      <div className="app">
+      <div className="app" data-page-slide={slide}>
         <header>
           <h1>
             {calendar
-              ? day.toLocaleDateString('en-US', {
+              ? day.toLocaleDateString(locale, {
                   month: 'long',
                   day: 'numeric',
                   year: day.getFullYear() === today.getFullYear() ? undefined : 'numeric',
                 })
-              : 'My menu'}
+              : t.myMenu}
           </h1>
           {calendar ? (
             <Button
               variant="glass"
               size="icon"
-              aria-label={expanded ? 'Today' : 'Month view'}
+              aria-label={expanded ? t.today : t.monthView}
               onClick={toggle}
             >
               {expanded ? <GalleryVerticalEnd size={21} /> : <CalendarDays size={21} />}
             </Button>
           ) : (
-            <SortMenu alpha={alpha} sort={sort} />
+            <SortMenu alpha={alpha} sort={sort} locale={locale} />
           )}
-          <span className="avatar glass" aria-hidden="true">
-            <UserRound size={20} />
-          </span>
+          <Button
+            ref={avatar}
+            className="avatar"
+            variant="glass"
+            size="icon"
+            aria-label={t.settings}
+            onClick={() => openSettings('#settings')}
+          >
+            <UserRound size={20} aria-hidden />
+          </Button>
         </header>
         {!panel && message}
         {loadError && (
           <button className="retry" onClick={load}>
-            Menu unavailable <RefreshCw size={17} />
+            {t.menuUnavailable} <RefreshCw size={17} />
           </button>
         )}
         <main>
           {calendar ? (
             <Calendar
+              locale={locale}
+              weekStart={weekStart}
               day={day}
               today={today}
               select={select}
@@ -359,15 +538,16 @@ export function App() {
               }}
             />
           ) : (
-            <EmptyMenu camera={camera} library={library} />
+            <EmptyMenu camera={camera} library={library} locale={locale} />
           )}
         </main>
       </div>
       <Navigation
         calendar={calendar}
+        locale={locale}
         go={(value) => {
           setCalendar(value)
-          setError('')
+          setError(undefined)
           window.scrollTo(0, 0)
         }}
         add={() => open('picker')}
@@ -380,9 +560,10 @@ export function App() {
         dismissible={!busy}
       >
         <DrawerContent>
-          {panel === 'picker' && <PhotoPicker camera={camera} library={library} />}
+          {panel === 'picker' && <PhotoPicker camera={camera} library={library} locale={locale} />}
           {panel === 'review' && (
             <PhotoReview
+              locale={locale}
               drafts={drafts}
               setDrafts={setDrafts}
               save={savePhotos}
@@ -393,8 +574,8 @@ export function App() {
           {panel === 'choose' && slot && (
             <>
               <div className="sheet-heading">
-                <DrawerTitle className="capitalize">{slot}</DrawerTitle>
-                <Button size="icon" aria-label="New dish" onClick={() => open('picker')}>
+                <DrawerTitle>{t.slots[slot]}</DrawerTitle>
+                <Button size="icon" aria-label={t.newDish} onClick={() => open('picker')}>
                   <Plus />
                 </Button>
               </div>
@@ -411,6 +592,7 @@ export function App() {
           )}
           {panel === 'edit' && edit && (
             <DishEditor
+              locale={locale}
               dish={edit}
               busy={busy}
               remove={() =>

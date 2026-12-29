@@ -2,6 +2,8 @@
 
 Mynu is a mobile-first photo menu and meal calendar for a single household. React, TypeScript, Tailwind and shadcn/ui run in the browser. One Go binary serves both the PWA and its API.
 
+Open the avatar to find Settings. Under Personalization, choose an appearance, set Monday or Sunday as the first day of the week, and switch between English and Simplified Chinese. The app remembers these choices on the device.
+
 ## Planned features
 
 - **Dish illustrations.** Turn an uploaded meal photo into a hand-drawn illustration. Use the photo for the subject and the [pot artwork and dish prompt](docs/art/README.md#dish-photo-prompt) for the drawing style. Today the browser sends a resized JPEG to `POST /api/dishes` and Go stores it in `/photos`. Generation is pending. The model, processing location, and storage of generated images are open decisions.

@@ -8,6 +8,15 @@ export function photoUrl(dish: Dish) {
   return '/api/photos/' + dish.id
 }
 
+export class MenuRequestError extends Error {
+  readonly status: number
+
+  constructor(status: number) {
+    super('Menu request failed')
+    this.status = status
+  }
+}
+
 export async function request(
   path: string,
   method = 'GET',
@@ -15,8 +24,7 @@ export async function request(
   signal?: AbortSignal,
 ): Promise<Menu> {
   const result = await fetch('/api/' + path, { method, body, signal })
-  if (result.status === 409) throw new Error('This dish is still on the calendar.')
-  if (!result.ok) throw new Error('Could not update menu. Try again.')
+  if (!result.ok) throw new MenuRequestError(result.status)
   return result.json()
 }
 

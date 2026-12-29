@@ -52,6 +52,7 @@ type store struct {
 func (s *store) handler() http.Handler {
 	// The scratch image has no system MIME database.
 	mime.AddExtensionType(".webmanifest", "application/manifest+json")
+	mime.AddExtensionType(".woff", "font/woff")
 	mime.AddExtensionType(".woff2", "font/woff2")
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/menu", s.handleMenu)

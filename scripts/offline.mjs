@@ -16,8 +16,16 @@ writeFileSync(
   `
 const cache = 'mynu-${revision.digest('hex').slice(0, 16)}'
 const assets = ${JSON.stringify(urls)}
+const chineseFont = assets.find(asset => asset.startsWith('/assets/hanchanhuoheiti-'))
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cache).then(store => store.addAll(assets)))
+  event.waitUntil((async () => {
+    const store = await caches.open(cache)
+    await store.addAll(assets.filter(asset => asset !== chineseFont))
+    if (chineseFont) {
+      const previous = await caches.match(chineseFont)
+      if (previous) await store.put(chineseFont, previous).catch(() => {})
+    }
+  })())
 })
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(
@@ -28,7 +36,16 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url)
   const key = url.pathname
   if (url.origin !== self.location.origin || event.request.method !== 'GET' || !assets.includes(key)) return
-  event.respondWith(caches.open(cache).then(store => store.match(key)).then(hit => hit || fetch(event.request)))
+  event.respondWith((async () => {
+    const store = await caches.open(cache)
+    const hit = await store.match(key)
+    if (hit) return hit
+    const response = await fetch(event.request)
+    if (key === chineseFont && response.ok) {
+      event.waitUntil(store.put(key, response.clone()).catch(() => {}))
+    }
+    return response
+  })())
 })
 `,
 )

@@ -8,6 +8,12 @@ test('December 2026 includes Mondays first and the next January', () => {
   assert.equal(days[27], '2026-12-27')
   assert.equal(days[41], '2027-01-10')
 })
+test('the same month can start each week on Sunday', () => {
+  const days = monthGrid(new Date(2026, 11, 27), 0).map(dateKey)
+  assert.equal(days[0], '2026-11-29')
+  assert.equal(days[28], '2026-12-27')
+  assert.equal(days[41], '2027-01-09')
+})
 test('month movement clamps leap days and crosses years', () => {
   assert.equal(dateKey(moveMonth(new Date(2024, 0, 31), 1)), '2024-02-29')
   assert.equal(dateKey(moveMonth(new Date(2025, 0, 1), -1)), '2024-12-01')

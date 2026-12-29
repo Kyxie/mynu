@@ -2,47 +2,47 @@ import { useState, type RefObject } from 'react'
 import { Camera, Check, ImagePlus, Trash2, X } from 'lucide-react'
 import { Button } from './ui/button'
 import { DrawerTitle } from './ui/drawer'
+import { messages, type Locale } from '@/lib/locale'
 import { photoUrl, type Dish } from '@/lib/menu'
 
 export type Draft = { url: string; blob: Blob; name: string }
 type Sources = {
+  locale: Locale
   camera: RefObject<HTMLInputElement | null>
   library: RefObject<HTMLInputElement | null>
 }
 
-export function EmptyMenu({ camera, library }: Sources) {
+export function EmptyMenu({ locale, camera, library }: Sources) {
+  const t = messages[locale]
   return (
     <div className="empty-menu">
       <img className="artwork" src="/steaming-pot.webp" width="160" height="160" alt="" />
-      <h2>Add your first dish</h2>
-      <Button onClick={() => camera.current?.click()}>Take a Photo</Button>
+      <h2>{t.firstDish}</h2>
+      <Button onClick={() => camera.current?.click()}>{t.takePhoto}</Button>
       <Button variant="outline" onClick={() => library.current?.click()}>
-        Import from Photos
+        {t.importPhotos}
       </Button>
     </div>
   )
 }
 
-export function PhotoPicker({ camera, library }: Sources) {
+export function PhotoPicker({ locale, camera, library }: Sources) {
+  const t = messages[locale]
   return (
     <>
       <div className="sheet-heading">
-        <DrawerTitle>Add dishes</DrawerTitle>
+        <DrawerTitle>{t.addDishes}</DrawerTitle>
         <button className="text-primary" onClick={() => library.current?.click()}>
-          All Photos
+          {t.allPhotos}
         </button>
       </div>
       <div className="photo-grid">
-        <button
-          className="camera"
-          aria-label="Take a photo"
-          onClick={() => camera.current?.click()}
-        >
+        <button className="camera" aria-label={t.takePhoto} onClick={() => camera.current?.click()}>
           <Camera size={22} />
         </button>
         <button
           className="library"
-          aria-label="Choose photos"
+          aria-label={t.choosePhotos}
           onClick={() => library.current?.click()}
         >
           <span />
@@ -60,18 +60,21 @@ export function PhotoPicker({ camera, library }: Sources) {
 }
 
 export function PhotoReview({
+  locale,
   drafts,
   setDrafts,
   save,
   busy,
   close,
 }: {
+  locale: Locale
   drafts: Draft[]
   setDrafts: (value: Draft[]) => void
   save: () => void
   busy: boolean
   close: () => void
 }) {
+  const t = messages[locale]
   return (
     <form
       onSubmit={(e) => {
@@ -80,12 +83,12 @@ export function PhotoReview({
       }}
     >
       <div className="sheet-heading">
-        <DrawerTitle>{drafts.length === 1 ? 'Add dish' : 'Add dishes'}</DrawerTitle>
+        <DrawerTitle>{drafts.length === 1 ? t.addDish : t.addDishes}</DrawerTitle>
         <Button
           type="submit"
           size="icon"
           disabled={busy || drafts.some((d) => !d.name.trim())}
-          aria-label="Save dishes"
+          aria-label={t.saveDishes}
         >
           <Check />
         </Button>
@@ -94,8 +97,8 @@ export function PhotoReview({
         <div className="draft" key={d.url}>
           <img src={d.url} alt="" />
           <input
-            aria-label={'Dish name ' + (i + 1)}
-            placeholder="Dish name"
+            aria-label={t.numberedDishName(i + 1)}
+            placeholder={t.dishName}
             value={d.name}
             maxLength={80}
             disabled={busy}
@@ -107,7 +110,7 @@ export function PhotoReview({
             size="icon"
             variant="ghost"
             disabled={busy}
-            aria-label="Discard photo"
+            aria-label={t.discardPhoto}
             onClick={() => {
               if (drafts.length === 1) return close()
               URL.revokeObjectURL(d.url)
@@ -123,16 +126,19 @@ export function PhotoReview({
 }
 
 export function DishEditor({
+  locale,
   dish,
   busy,
   save,
   remove,
 }: {
+  locale: Locale
   dish: Dish
   busy: boolean
   save: (name: string) => void
   remove: () => void
 }) {
+  const t = messages[locale]
   const [name, setName] = useState(dish.name)
   const [confirming, setConfirming] = useState(false)
   return (
@@ -143,23 +149,23 @@ export function DishEditor({
       }}
     >
       <div className="sheet-heading">
-        <DrawerTitle>{confirming ? 'Delete dish?' : 'Edit dish'}</DrawerTitle>
+        <DrawerTitle>{confirming ? t.deleteDishQuestion : t.editDish}</DrawerTitle>
         <div className="flex gap-2">
           {confirming ? (
             <>
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Cancel deletion"
+                aria-label={t.cancelDeletion}
                 disabled={busy}
                 onClick={() => setConfirming(false)}
               >
                 <X />
               </Button>
               <Button
-                className="bg-red-300"
+                className="bg-red-300 text-neutral-900"
                 size="icon"
-                aria-label="Confirm deletion"
+                aria-label={t.confirmDeletion}
                 disabled={busy}
                 onClick={remove}
               >
@@ -171,7 +177,7 @@ export function DishEditor({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Delete dish"
+                aria-label={t.deleteDish}
                 disabled={busy}
                 onClick={() => setConfirming(true)}
               >
@@ -180,7 +186,7 @@ export function DishEditor({
               <Button
                 type="submit"
                 size="icon"
-                aria-label="Save dish"
+                aria-label={t.saveDish}
                 disabled={busy || !name.trim()}
               >
                 <Check />
@@ -197,7 +203,7 @@ export function DishEditor({
       <input
         className="mt-4 w-full"
         value={name}
-        aria-label="Dish name"
+        aria-label={t.dishName}
         maxLength={80}
         disabled={busy || confirming}
         onChange={(e) => setName(e.target.value)}

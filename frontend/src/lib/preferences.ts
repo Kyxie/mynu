@@ -1,0 +1,29 @@
+import type { WeekStart } from './dates'
+
+export const themes = ['system', 'cream', 'brown', 'monochrome', 'white', 'black'] as const
+export type Theme = (typeof themes)[number]
+
+export function initialTheme(): Theme {
+  try {
+    const saved = localStorage.getItem('mynu.theme')
+    return themes.find((theme) => theme === saved) ?? 'brown'
+  } catch {
+    return 'brown'
+  }
+}
+
+export function initialWeekStart(): WeekStart {
+  try {
+    return localStorage.getItem('mynu.weekStart') === '0' ? 0 : 1
+  } catch {
+    return 1
+  }
+}
+
+export function savePreference(...[key, value]: ['theme', Theme] | ['weekStart', WeekStart]) {
+  try {
+    localStorage.setItem(`mynu.${key}`, String(value))
+  } catch {
+    // The preference is still available for the current session.
+  }
+}
