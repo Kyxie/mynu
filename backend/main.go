@@ -51,6 +51,7 @@ type Store struct {
 	db                *sql.DB
 	dataDir, photoDir string
 	config            Config
+	codeKey           []byte
 }
 
 func newID() string { return hex.EncodeToString(randBytes(16)) }
@@ -96,6 +97,8 @@ func (s *Store) Handler() http.Handler {
 	mime.AddExtensionType(".woff2", "font/woff2")
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/sign-in", s.signIn)
+	mux.HandleFunc("POST /api/sign-in/resend", s.signIn)
+	mux.HandleFunc("POST /api/sign-in/verify", s.verifyCode)
 	mux.HandleFunc("POST /api/sign-out", s.signOut)
 	mux.HandleFunc("POST /api/access/preview", s.access)
 	mux.HandleFunc("POST /api/access/accept", s.access)

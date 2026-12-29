@@ -18,7 +18,7 @@ import { PhotoPicker, PhotoReview, DishEditor, EmptyMenu, type Draft } from './c
 import { Settings } from './components/Settings'
 import { Account } from './components/Account'
 import { JoinMenu, ManageMenu } from './components/ManageMenu'
-import type { AccessResult, MenuInfo, User } from './lib/account'
+import type { AccessResult, MenuInfo, UsedLoginCode, User } from './lib/account'
 import { dateKey } from './lib/dates'
 import { initialLocale, messages, saveLocale, type ErrorMessage, type Locale } from './lib/locale'
 import {
@@ -735,6 +735,8 @@ function resetLocation() {
 
 export function App() {
   const [token, setToken] = useState(accessToken)
+  const [registration, setRegistration] = useState<AccessResult>()
+  const [usedCode, setUsedCode] = useState<UsedLoginCode>()
   const [session, setSession] = useState<{ user: User; menus: MenuInfo[] } | null>()
   const [activeId, setActiveId] = useState<string>()
   const [error, setError] = useState(false)
@@ -783,12 +785,14 @@ export function App() {
     setToken(undefined)
   }
 
-  async function complete({ user, menuId }: AccessResult) {
-    setActiveId(menuId)
+  async function complete({ user, menuId }: AccessResult, resendAt?: number) {
+    if (resendAt !== undefined) setUsedCode({ email: user.email, resendAt })
+    setActiveId(menuId ?? (registration?.user.id === user.id ? registration.menuId : undefined))
+    setRegistration(undefined)
     setSession({ user, menus: [] })
     setError(false)
     setRetry((value) => value + 1)
-    closeAccess()
+    if (!token || resendAt === undefined) closeAccess()
   }
 
   const expired = useCallback(() => {
@@ -801,8 +805,17 @@ export function App() {
   if (token !== undefined || session === null) {
     return (
       <Account
-        key={token ?? 'sign-in'}
+        key={token ? `${token}:${session?.user.id ?? ''}` : 'sign-in'}
         token={token}
+        signedIn={Boolean(session)}
+        usedCode={usedCode}
+        registeredEmail={registration?.user.email ?? ''}
+        onRegistered={(result) => {
+          setRegistration(result)
+          setActiveId(undefined)
+          setSession(null)
+          closeAccess()
+        }}
         locale={locale}
         complete={complete}
         back={closeAccess}

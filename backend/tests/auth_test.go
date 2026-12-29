@@ -2,6 +2,7 @@ package tests
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"image"
 	"image/jpeg"
@@ -21,7 +22,10 @@ const adminEmail = "admin@example.test"
 const guestEmail = "guest@example.test"
 const extraEmail = "extra@example.test"
 
-type sentMail struct{ recipient, body string }
+type sentMail struct {
+	recipient string
+	mynu.Email
+}
 
 func testStore(t *testing.T, dataDir, photoDir string) (*mynu.Store, mynu.Config, <-chan sentMail) {
 	t.Helper()
@@ -30,8 +34,8 @@ func testStore(t *testing.T, dataDir, photoDir string) (*mynu.Store, mynu.Config
 		AdminEmail: adminEmail,
 		Origin:     "https://menu.example.test",
 		Secure:     true,
-		SendMail: func(to, _, body string) error {
-			deliver <- sentMail{to, body}
+		SendMail: func(to string, message mynu.Email) error {
+			deliver <- sentMail{to, message}
 			return nil
 		},
 	}
@@ -81,8 +85,8 @@ func mailedToken(t *testing.T, deliver <-chan sentMail, email string) string {
 		if message.recipient != email {
 			t.Fatal("email sent to the wrong recipient")
 		}
-		token := regexp.MustCompile(`https://menu\.example\.test/#access/([0-9a-f]{64})`).FindStringSubmatch(message.body)
-		if token == nil {
+		token := regexp.MustCompile(`https://menu\.example\.test/#access/([0-9a-f]{64})`).FindStringSubmatch(message.Text)
+		if token == nil || !strings.Contains(message.HTML, `href="`+token[0]+`"`) || !strings.Contains(message.HTML, "Create account") {
 			t.Fatal("missing email link")
 		}
 		return token[1]
@@ -92,9 +96,32 @@ func mailedToken(t *testing.T, deliver <-chan sentMail, email string) string {
 	return ""
 }
 
-func accept(t *testing.T, h http.Handler, token, name string) *http.Cookie {
+func register(t *testing.T, h http.Handler, token, name string) {
 	t.Helper()
 	res := call(t, h, "POST", "/api/access/accept", map[string]string{"token": token, "name": name}, nil, 200)
+	if len(res.Result().Cookies()) != 0 {
+		t.Fatal("registration link established a login session")
+	}
+}
+
+func mailedCode(t *testing.T, deliver <-chan sentMail, email string) string {
+	t.Helper()
+	select {
+	case message := <-deliver:
+		code := regexp.MustCompile(`(?m)^[0-9]{6}$`).FindString(message.Text)
+		if message.recipient != email || code == "" || !regexp.MustCompile(`>\s*`+code+`\s*<`).MatchString(message.HTML) ||
+			strings.Contains(message.Text, "https://") || strings.Contains(message.HTML, "href=") {
+			t.Fatal("expected a login code in both email formats without a link")
+		}
+		return code
+	case <-time.After(time.Second):
+		t.Fatal("missing login code email")
+		return ""
+	}
+}
+
+func sessionCookie(t *testing.T, res *httptest.ResponseRecorder) *http.Cookie {
+	t.Helper()
 	cookies := res.Result().Cookies()
 	if len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
 		t.Fatal("missing or unsafe session cookie")
@@ -102,10 +129,129 @@ func accept(t *testing.T, h http.Handler, token, name string) *http.Cookie {
 	return cookies[0]
 }
 
-func registerAdmin(t *testing.T, h http.Handler, deliver <-chan sentMail) *http.Cookie {
+func login(t *testing.T, h http.Handler, deliver <-chan sentMail, email string) *http.Cookie {
 	t.Helper()
-	call(t, h, "POST", "/api/sign-in", map[string]string{"email": adminEmail}, nil, 202)
-	return accept(t, h, mailedToken(t, deliver, adminEmail), "Administrator")
+	call(t, h, "POST", "/api/sign-in", map[string]string{"email": email}, nil, 202)
+	code := mailedCode(t, deliver, email)
+	return sessionCookie(t, call(t, h, "POST", "/api/sign-in/verify", map[string]string{"email": email, "code": code}, nil, 200))
+}
+
+func expectMenuEmail(t *testing.T, deliver <-chan sentMail, email string) {
+	t.Helper()
+	select {
+	case message := <-deliver:
+		if message.recipient != email || strings.Contains(message.Text, "#access/") || strings.Contains(message.HTML, "href=") ||
+			!strings.Contains(message.HTML, "Join a shared menu") {
+			t.Fatal("menu invitation email contains unexpected actions")
+		}
+	default:
+		t.Fatal("missing menu invitation email")
+	}
+}
+
+func TestLoginCodes(t *testing.T) {
+	dataDir := t.TempDir()
+	s, _, deliver := testStore(t, dataDir, t.TempDir())
+	h := s.Handler()
+	requestCode := func(email string) {
+		call(t, h, "POST", "/api/sign-in", map[string]string{"email": email}, nil, 202)
+	}
+	resendCode := func(email string) {
+		call(t, h, "POST", "/api/sign-in/resend", map[string]string{"email": email}, nil, 202)
+	}
+	verify := func(email, code string, status int) *httptest.ResponseRecorder {
+		return call(t, h, "POST", "/api/sign-in/verify", map[string]string{"email": email, "code": code}, nil, status)
+	}
+	expectNoMail := func() {
+		t.Helper()
+		select {
+		case <-deliver:
+			t.Fatal("unexpected login email")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	wrongCode := func(code string) string {
+		if code == "000000" {
+			return "000001"
+		}
+		return "000000"
+	}
+
+	requestCode(guestEmail)
+	resendCode(guestEmail)
+	expectNoMail()
+	admin := login(t, h, deliver, adminEmail)
+	call(t, h, "POST", "/api/invitations", map[string]string{"email": guestEmail}, admin, 204)
+	token := mailedToken(t, deliver, guestEmail)
+	requestCode(guestEmail)
+	expectNoMail()
+	register(t, h, token, "Guest")
+
+	db, err := sql.Open("sqlite", filepath.Join(dataDir, "mynu.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	updateCodeTime := func(query string, age time.Duration) {
+		t.Helper()
+		if _, err := db.Exec(query, time.Now().Add(-age).Unix(), guestEmail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	endCooldown := func() {
+		updateCodeTime("UPDATE login_codes SET created = ? WHERE email = ?", 2*time.Minute)
+	}
+	expireCode := func() {
+		updateCodeTime("UPDATE login_codes SET expires = ? WHERE email = ?", time.Minute)
+	}
+
+	requestCode(" GUEST@example.test ")
+	code := mailedCode(t, deliver, guestEmail)
+	endCooldown()
+	requestCode(guestEmail)
+	expectNoMail()
+	verify(adminEmail, code, 400)
+	verify(guestEmail, wrongCode(code), 400)
+	res := verify(guestEmail, code, 200)
+	account := decode[struct{ User user }](t, res).User
+	if account.Email != guestEmail {
+		t.Fatal("login returned a different user")
+	}
+	if active := decode[user](t, call(t, h, "GET", "/api/account", nil, sessionCookie(t, res), 200)); active != account {
+		t.Fatal("login session belongs to a different user")
+	}
+	verify(guestEmail, code, 400)
+
+	requestCode(guestEmail)
+	oldCode := mailedCode(t, deliver, guestEmail)
+	resendCode(guestEmail)
+	expectNoMail()
+	endCooldown()
+	resendCode(guestEmail)
+	code = mailedCode(t, deliver, guestEmail)
+	verify(guestEmail, oldCode, 400)
+	res = verify(guestEmail, code, 200)
+	remaining := decode[struct{ ResendAfterSeconds int }](t, res).ResendAfterSeconds
+	if remaining < 1 || remaining > 60 {
+		t.Fatal("recent login did not report its remaining resend cooldown")
+	}
+	call(t, h, "POST", "/api/sign-out", nil, sessionCookie(t, res), 204)
+	requestCode(guestEmail)
+	expectNoMail()
+	verify(guestEmail, code, 400)
+
+	endCooldown()
+	requestCode(guestEmail)
+	code = mailedCode(t, deliver, guestEmail)
+	for range 5 {
+		verify(guestEmail, wrongCode(code), 400)
+	}
+	verify(guestEmail, code, 400)
+	endCooldown()
+	requestCode(guestEmail)
+	code = mailedCode(t, deliver, guestEmail)
+	expireCode()
+	verify(guestEmail, code, 400)
 }
 
 func defaultMenu(t *testing.T, h http.Handler, session *http.Cookie) string {
@@ -120,17 +266,10 @@ func defaultMenu(t *testing.T, h http.Handler, session *http.Cookie) string {
 func TestInvitationsAndMenuPrivacy(t *testing.T) {
 	s, _, deliver := testStore(t, t.TempDir(), t.TempDir())
 	h := s.Handler()
-	admin := registerAdmin(t, h, deliver)
+	admin := login(t, h, deliver, adminEmail)
 	if !decode[user](t, call(t, h, "GET", "/api/account", nil, admin, 200)).Admin {
 		t.Fatal("configured administrator is not an admin")
 	}
-	call(t, h, "POST", "/api/sign-in", map[string]string{"email": guestEmail}, nil, 202)
-	select {
-	case <-deliver:
-		t.Fatal("sent a sign-in link without an invitation")
-	default:
-	}
-
 	shared := defaultMenu(t, h, admin)
 	sharedPath := "/api/menus/" + shared
 	private := decode[menuInfo](t, call(t, h, "POST", "/api/menus", map[string]string{"name": "Private"}, admin, 200))
@@ -155,8 +294,9 @@ func TestInvitationsAndMenuPrivacy(t *testing.T) {
 		t.Fatal("unexpected invitation preview")
 	}
 	call(t, h, "POST", "/api/access/accept", body, nil, 400)
-	guest := accept(t, h, token, "Guest")
+	register(t, h, token, "Guest")
 	call(t, h, "POST", "/api/access/accept", body, nil, 404)
+	guest := login(t, h, deliver, guestEmail)
 	guestAccount := decode[user](t, call(t, h, "GET", "/api/account", nil, guest, 200))
 	if guestAccount.Admin || guestAccount.Email != guestEmail {
 		t.Fatal("invitation granted unexpected account privileges")
@@ -185,15 +325,24 @@ func TestInvitationsAndMenuPrivacy(t *testing.T) {
 	call(t, h, "POST", "/api/invitations", map[string]string{"email": extraEmail}, admin, 204)
 	siteInvite := mailedToken(t, deliver, extraEmail)
 	call(t, h, "POST", guestPath+"/invitations", map[string]string{"email": extraEmail}, guest, 204)
+	expectMenuEmail(t, deliver, extraEmail)
+	call(t, h, "POST", privatePath+"/invitations", map[string]string{"email": extraEmail}, admin, 204)
 	extraMenuToken := mailedToken(t, deliver, extraEmail)
-	extra := accept(t, h, siteInvite, "Extra")
+	register(t, h, siteInvite, "Extra")
+	extraMenuLink := map[string]string{"token": extraMenuToken}
+	call(t, h, "POST", "/api/access/accept", extraMenuLink, nil, 401)
+	extra := login(t, h, deliver, extraEmail)
 	pending := decode[[]pendingMenu](t, call(t, h, "GET", "/api/invitations", nil, extra, 200))
-	if len(pending) != 1 || pending[0].ID != menus[0].ID {
+	if len(pending) != 2 || pending[0].ID != menus[0].ID || pending[1].ID != private.ID {
 		t.Fatal("pending invitations are incorrect")
 	}
 	call(t, h, "POST", "/api/invitations/"+menus[0].ID+"/accept", nil, extra, 204)
 	call(t, h, "GET", guestPath, nil, extra, 200)
-	call(t, h, "POST", "/api/access/preview", map[string]string{"token": extraMenuToken}, extra, 404)
+	call(t, h, "POST", "/api/access/accept", extraMenuLink, extra, 200)
+	call(t, h, "POST", "/api/access/preview", extraMenuLink, extra, 404)
+	call(t, h, "POST", privatePath+"/invitations", map[string]string{"email": guestEmail}, admin, 204)
+	expectMenuEmail(t, deliver, guestEmail)
+	call(t, h, "POST", "/api/invitations/"+private.ID+"/accept", nil, guest, 204)
 
 	call(t, h, "DELETE", sharedPath+"/members/"+guestAccount.ID, nil, admin, 204)
 	call(t, h, "GET", sharedPath, nil, guest, 404)
@@ -205,7 +354,7 @@ func TestInvitationsAndMenuPrivacy(t *testing.T) {
 func TestDeletingLastMenuCreatesPrivateReplacement(t *testing.T) {
 	s, _, deliver := testStore(t, t.TempDir(), t.TempDir())
 	h := s.Handler()
-	admin := registerAdmin(t, h, deliver)
+	admin := login(t, h, deliver, adminEmail)
 	id := defaultMenu(t, h, admin)
 	path := "/api/menus/" + id
 	req := httptest.NewRequest("DELETE", path, nil)
@@ -220,7 +369,6 @@ func TestDeletingLastMenuCreatesPrivateReplacement(t *testing.T) {
 
 func TestLegacyMenuMigration(t *testing.T) {
 	dataDir, photoDir := t.TempDir(), t.TempDir()
-	s, _, deliver := testStore(t, dataDir, photoDir)
 	const id = "11111111111111111111111111111111"
 	raw, _ := json.Marshal(menu{
 		Dishes: []dish{{id, "Legacy soup"}, {"22222222222222222222222222222222", "Older dish"}},
@@ -232,8 +380,9 @@ func TestLegacyMenuMigration(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(photoDir, id+".jpg"), []byte("existing JPEG"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	s, _, deliver := testStore(t, dataDir, photoDir)
 	h := s.Handler()
-	admin := registerAdmin(t, h, deliver)
+	admin := login(t, h, deliver, adminEmail)
 	path := "/api/menus/" + defaultMenu(t, h, admin)
 	data := decode[menu](t, call(t, h, "GET", path, nil, admin, 200))
 	if len(data.Dishes) != 2 || data.Dishes[0].ID != id || len(data.Meals) != 1 || data.Meals[0].Dish != id {
@@ -248,13 +397,14 @@ func TestLegacyMenuMigration(t *testing.T) {
 func TestResendRequest(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
-			From, Subject, Text string
-			To                  []string
+			From, Subject, Text, HTML string
+			To                        []string
 		}
 		err := json.NewDecoder(r.Body).Decode(&payload)
 		if r.Method != "POST" || r.URL.Path != "/emails" || r.Header.Get("Authorization") != "Bearer test-key" ||
 			err != nil || len(payload.To) != 1 || payload.To[0] != guestEmail ||
-			payload.From != "Mynu <sender@example.test>" || payload.Subject != "Invitation" || !strings.Contains(payload.Text, "#access/") {
+			payload.From != "Mynu <sender@example.test>" || payload.Subject != "Invitation" ||
+			!strings.Contains(payload.Text, "#access/") || !strings.Contains(payload.HTML, `href="https://menu.example.test/#access/example"`) {
 			t.Error("unexpected Resend request")
 			w.WriteHeader(400)
 			return
@@ -263,7 +413,11 @@ func TestResendRequest(t *testing.T) {
 	}))
 	defer server.Close()
 	mail := mynu.ResendMailer(server.URL+"/emails", "test-key", "Mynu <sender@example.test>")
-	if err := mail(guestEmail, "Invitation", "https://menu.example.test/#access/example"); err != nil {
+	if err := mail(guestEmail, mynu.Email{
+		Subject: "Invitation",
+		Text:    "https://menu.example.test/#access/example",
+		HTML:    `<a href="https://menu.example.test/#access/example">Create account</a>`,
+	}); err != nil {
 		t.Fatal(err)
 	}
 }

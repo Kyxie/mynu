@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{.Subject}}</title>
+  </head>
+  <body
+    style="
+      margin: 0;
+      background: #f6eee2;
+      color: #302016;
+      font-family: Arial, Helvetica, sans-serif;
+    "
+  >
+    <table
+      role="presentation"
+      width="100%"
+      cellspacing="0"
+      cellpadding="0"
+      style="background: #f6eee2"
+    >
+      <tr>
+        <td align="center" style="padding: 28px 16px">
+          <table
+            role="presentation"
+            width="100%"
+            cellspacing="0"
+            cellpadding="0"
+            style="
+              max-width: 480px;
+              background: #fffaf4;
+              border: 1px solid #e3d2c0;
+              border-radius: 16px;
+              text-align: left;
+            "
+          >
+            <tr>
+              <td
+                style="
+                  padding: 22px 24px;
+                  border-bottom: 1px solid #e3d2c0;
+                  color: #75451e;
+                  font-family: Georgia, serif;
+                  font-size: 25px;
+                  font-weight: bold;
+                "
+              >
+                Mynu
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 24px">
+                <h1
+                  style="
+                    margin: 0 0 12px;
+                    font-family: Georgia, serif;
+                    font-size: 28px;
+                    line-height: 1.2;
+                    font-weight: bold;
+                    color: #302016;
+                  "
+                >
+                  {{.Title}}
+                </h1>
+                <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #302016">
+                  {{.Intro}}
+                </p>
+                {{if .Code}}
+                <p
+                  style="
+                    margin: 22px 0 0;
+                    padding: 16px 8px;
+                    border-radius: 10px;
+                    background: #eee3d7;
+                    color: #302016;
+                    text-align: center;
+                    font-family: 'Courier New', monospace;
+                    font-size: 30px;
+                    line-height: 1.2;
+                    font-weight: bold;
+                    letter-spacing: 0.2em;
+                  "
+                >
+                  {{.Code}}
+                </p>
+                {{end}} {{if .URL}}
+                <table role="presentation" cellspacing="0" cellpadding="0" style="margin-top: 22px">
+                  <tr>
+                    <td bgcolor="#75451e" style="border-radius: 8px">
+                      <a
+                        href="{{.URL}}"
+                        style="
+                          display: inline-block;
+                          padding: 13px 20px;
+                          color: #fff8ef;
+                          font-size: 16px;
+                          line-height: 1.25;
+                          font-weight: bold;
+                          text-decoration: none;
+                        "
+                        >{{.Action}}</a
+                      >
+                    </td>
+                  </tr>
+                </table>
+                {{end}}
+                <p
+                  style="
+                    margin: 22px 0 0;
+                    padding-top: 16px;
+                    border-top: 1px solid #e3d2c0;
+                    font-size: 14px;
+                    line-height: 1.5;
+                    color: #6c5443;
+                  "
+                >
+                  {{.Note}}
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

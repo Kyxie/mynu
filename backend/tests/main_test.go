@@ -78,7 +78,7 @@ func TestMenu(t *testing.T) {
 	dataDir, photoDir := t.TempDir(), t.TempDir()
 	s, config, deliver := testStore(t, dataDir, photoDir)
 	handler := s.Handler()
-	admin := registerAdmin(t, handler, deliver)
+	admin := login(t, handler, deliver, adminEmail)
 	prefix := "/api/menus/" + defaultMenu(t, handler, admin)
 
 	send := func(req *http.Request, status int) []byte {

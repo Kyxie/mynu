@@ -1,18 +1,34 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from './ui/button'
-import { accountError, type AccessLink, type AccessResult } from '@/lib/account'
+import {
+  accountError,
+  type AccessLink,
+  type AccessResult,
+  type LoginResult,
+  type UsedLoginCode,
+} from '@/lib/account'
 import { messages, type Locale } from '@/lib/locale'
 import { MenuRequestError, request } from '@/lib/menu'
+
+const resendCooldown = 60_000
 
 export function Account({
   locale,
   token,
+  signedIn,
+  usedCode,
+  registeredEmail,
+  onRegistered,
   complete,
   back,
 }: {
   locale: Locale
   token?: string
-  complete: (result: AccessResult) => Promise<void>
+  signedIn: boolean
+  usedCode?: UsedLoginCode
+  registeredEmail: string
+  onRegistered: (result: AccessResult) => void
+  complete: (result: AccessResult, resendAt?: number) => Promise<void>
   back: () => void
 }) {
   const t = messages[locale]
@@ -20,7 +36,19 @@ export function Account({
   const [error, setError] = useState<string>()
   const [differentAccount, setDifferentAccount] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [sent, setSent] = useState(false)
+  const [resendTimes, setResendTimes] = useState(() => new Map<string, number>())
+  const [now, setNow] = useState(Date.now)
+  const [email, setEmail] = useState(registeredEmail)
+  const codeInput = useRef<HTMLInputElement>(null)
+  const login = !token || (link && !link.newUser && !signedIn)
+  const loginEmail = link?.email ?? email
+  const normalizedEmail = loginEmail.trim().toLowerCase()
+  const requestResendAt = resendTimes.get(normalizedEmail)
+  const sent = requestResendAt !== undefined
+  const needsNewCode = login && !sent && usedCode?.email === normalizedEmail
+  const resendAt = requestResendAt ?? (needsNewCode ? usedCode.resendAt : undefined)
+  const remainingSeconds = Math.max(0, Math.ceil(((resendAt ?? now) - now) / 1000))
+  const coolingDown = remainingSeconds > 0
 
   useEffect(() => {
     if (!token) return
@@ -35,21 +63,59 @@ export function Account({
     return () => controller.abort()
   }, [locale, token])
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const fields = new FormData(event.currentTarget)
+  useEffect(() => {
+    if (resendTimes.size) codeInput.current?.focus()
+  }, [resendTimes])
+
+  useEffect(() => {
+    if (!coolingDown) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [coolingDown, resendAt])
+
+  async function sendCode(resend = false) {
     setBusy(true)
     setError(undefined)
     try {
-      if (token) {
+      await request(resend ? 'sign-in/resend' : 'sign-in', 'POST', { email: loginEmail })
+      if (resend && codeInput.current) codeInput.current.value = ''
+      const receivedAt = Date.now()
+      setNow(receivedAt)
+      setResendTimes((times) => new Map(times).set(normalizedEmail, receivedAt + resendCooldown))
+    } catch (error) {
+      setError(accountError(error, locale))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    if (login && !sent) {
+      if (!coolingDown) await sendCode()
+      return
+    }
+    setBusy(true)
+    setError(undefined)
+    try {
+      if (login) {
+        const result = await request<LoginResult>('sign-in/verify', 'POST', {
+          email: loginEmail,
+          code: String(fields.get('code') ?? '').trim(),
+        })
+        const nextCodeAt =
+          result.resendAfterSeconds === undefined
+            ? (resendAt ?? Date.now())
+            : Date.now() + result.resendAfterSeconds * 1000
+        await complete(result, nextCodeAt)
+      } else {
         const result = await request<AccessResult>('access/accept', 'POST', {
-          token,
+          token: token ?? '',
           name: String(fields.get('name') ?? ''),
         })
-        await complete(result)
-      } else {
-        await request('sign-in', 'POST', { email: String(fields.get('email')) })
-        setSent(true)
+        if (link?.newUser) onRegistered(result)
+        else await complete(result)
       }
     } catch (error) {
       setError(accountError(error, locale))
@@ -58,16 +124,16 @@ export function Account({
     }
   }
 
-  const action = !token
-    ? t.sendSignInLink
+  const action = login
+    ? t.login
     : link?.newUser
       ? link.kind === 'menu'
         ? t.createAndJoin
         : t.createAccount
       : link?.kind === 'menu'
         ? t.joinMenu
-        : t.signIn
-  const title = !token ? t.signIn : link?.kind === 'menu' ? t.joinSharedMenu : action
+        : t.createAccount
+  const title = login ? t.login : link?.kind === 'menu' ? t.joinSharedMenu : action
 
   return (
     <main className="account-screen">
@@ -75,7 +141,7 @@ export function Account({
       <h1>{title}</h1>
       {link?.kind === 'menu' && <p className="access-menu-name">{link.menuName || t.myMenu}</p>}
       {(!token || link) && (
-        <form className="account-form" onSubmit={(event) => void submit(event)}>
+        <form id="account-form" className="account-form" onSubmit={(event) => void submit(event)}>
           <label>
             {t.email}
             <input
@@ -83,25 +149,60 @@ export function Account({
               type="email"
               autoComplete="email"
               maxLength={254}
-              value={link?.email}
-              readOnly={Boolean(link)}
+              value={loginEmail}
+              onChange={(event) => {
+                setEmail(event.target.value)
+                setNow(Date.now())
+                setError(undefined)
+              }}
+              readOnly={Boolean(link) || busy}
               required
             />
           </label>
+          {login && sent && (
+            <label>
+              {t.loginCode}
+              <input
+                key={normalizedEmail}
+                ref={codeInput}
+                name="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+              />
+            </label>
+          )}
           {link?.newUser && (
             <label>
               {t.displayName}
               <input name="name" autoComplete="name" maxLength={80} required />
             </label>
           )}
-          <Button type="submit" disabled={busy}>
-            {busy ? t.working : action}
-          </Button>
+          {!needsNewCode && (
+            <Button type="submit" disabled={busy}>
+              {busy ? t.working : action}
+            </Button>
+          )}
         </form>
       )}
       {token && !link && !error && <p role="status">{t.working}</p>}
-      {sent && <p role="status">{t.checkEmail}</p>}
+      {!token && registeredEmail && !sent && !error && <p role="status">{t.accountCreated}</p>}
+      {needsNewCode && !error && <p role="status">{t.loginCodeUsed}</p>}
+      {sent && !error && <p role="status">{t.checkEmail}</p>}
       {error && <p role="alert">{error}</p>}
+      {login && (sent || needsNewCode) && (
+        <Button
+          variant="ghost"
+          type={needsNewCode ? 'submit' : 'button'}
+          form="account-form"
+          disabled={busy || coolingDown}
+          onClick={sent ? () => void sendCode(true) : undefined}
+        >
+          {coolingDown ? t.resendCodeIn(remainingSeconds) : t.resendCode}
+        </Button>
+      )}
       {differentAccount && (
         <Button
           disabled={busy}

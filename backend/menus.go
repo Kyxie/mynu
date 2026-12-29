@@ -203,7 +203,13 @@ func (s *Store) invite(w http.ResponseWriter, r *http.Request, u user) {
 		internalError(w)
 		return
 	}
-	kind, subject, message := "site", "You're invited to Mynu", "Create your Mynu account using the link below."
+	kind := "site"
+	message := emailContent{
+		Subject: "You're invited to Mynu",
+		Title:   "Join Mynu",
+		Intro:   "You’ve been invited to create a Mynu account.",
+		Note:    "This invitation expires in 7 days.",
+	}
 	var menuID *string
 	if id != "" {
 		kind, menuID = "menu", &id
@@ -243,13 +249,15 @@ func (s *Store) invite(w http.ResponseWriter, r *http.Request, u user) {
 		if name == "" {
 			name = "My menu"
 		}
-		subject = "You're invited to a Mynu menu"
-		message = u.Name + " invited you to join “" + name + "” on Mynu."
+		message.Subject = "You're invited to a Mynu menu"
+		message.Title = "You’re invited to a menu"
+		message.Intro = u.Name + " invited you to join “" + name + "” on Mynu."
 	} else if exists {
 		http.Error(w, "already-registered", 409)
 		return
 	}
-	token, err := issueLink(tx, email, kind, menuID, u.Admin, 7*24*time.Hour)
+	registration := !exists && u.Admin
+	token, err := issueLink(tx, email, kind, menuID, registration, 7*24*time.Hour)
 	if errors.Is(err, errMailLimit) {
 		http.Error(w, "try-later", 429)
 		return
@@ -258,7 +266,16 @@ func (s *Store) invite(w http.ResponseWriter, r *http.Request, u user) {
 		internalError(w)
 		return
 	}
-	if err := s.sendLink(email, token, subject, message+" The invitation expires in 7 days."); err != nil {
+	if registration {
+		message.URL = s.config.Origin + "/#access/" + token
+		message.Action = "Create account"
+		if menuID != nil {
+			message.Action = "Create account and join"
+		}
+	} else {
+		message.Intro += " After you log in, open Settings → Join a shared menu to accept."
+	}
+	if err := s.sendEmail(email, message); err != nil {
 		s.db.Exec("DELETE FROM links WHERE hash = ?", sha256Hex(token))
 		http.Error(w, "delivery-failed", 502)
 		return

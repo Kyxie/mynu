@@ -45,6 +45,13 @@ CREATE TABLE IF NOT EXISTS sessions (
 	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 	expires INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS login_codes (
+	email TEXT PRIMARY KEY REFERENCES users(email) ON DELETE CASCADE,
+	hash TEXT NOT NULL,
+	created INTEGER NOT NULL,
+	expires INTEGER NOT NULL,
+	attempts_left INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS links (
 	hash TEXT PRIMARY KEY,
 	email TEXT NOT NULL,
@@ -81,20 +88,47 @@ func Open(dataDir, photoDir string, config Config) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	var adminEmail string
-	err = db.QueryRow("SELECT email FROM users WHERE admin = 1").Scan(&adminEmail)
-	if err == nil && adminEmail != config.AdminEmail {
-		db.Close()
-		return nil, errors.New("MYNU_ADMIN_EMAIL differs from the existing administrator")
-	}
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	s := &Store{db: db, dataDir: dataDir, photoDir: photoDir, config: config, codeKey: randBytes(32)}
+	if err := s.initializeAdmin(); err != nil {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db: db, dataDir: dataDir, photoDir: photoDir, config: config}, nil
+	// Login codes are authenticated with a process-local key.
+	if _, err := db.Exec("DELETE FROM login_codes"); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+
+func (s *Store) initializeAdmin() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var email string
+	err = tx.QueryRow("SELECT email FROM users WHERE admin = 1").Scan(&email)
+	if err == nil {
+		if email != s.config.AdminEmail {
+			return errors.New("MYNU_ADMIN_EMAIL differs from the existing administrator")
+		}
+		return nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	menuID, err := createAccount(tx, user{ID: newID(), Email: s.config.AdminEmail, Name: "Administrator", Admin: true})
+	if err != nil {
+		return err
+	}
+	if err := s.importMenu(tx, menuID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
 // The first administrator owns the former single menu. This runs inside account creation.
 func (s *Store) importMenu(tx *sql.Tx, menuID string) error {
