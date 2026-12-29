@@ -34,6 +34,7 @@ type menuInfo struct {
 type user struct {
 	ID, Email, Name string
 	Admin           bool
+	Avatar          string
 }
 
 type accessLink struct {

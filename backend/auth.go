@@ -18,10 +18,11 @@ const sessionCookie = "mynu_session"
 const sessionLifetime = 30 * 24 * time.Hour
 
 type user struct {
-	ID    string `json:"id"`
-	Email string `json:"email"`
-	Name  string `json:"name"`
-	Admin bool   `json:"admin"`
+	ID     string `json:"id"`
+	Email  string `json:"email"`
+	Name   string `json:"name"`
+	Admin  bool   `json:"admin"`
+	Avatar string `json:"avatar,omitempty"`
 }
 
 type accessLink struct {
@@ -68,8 +69,9 @@ func (s *Store) currentUser(r *http.Request) (user, error) {
 		return u, sql.ErrNoRows
 	}
 	err = s.db.QueryRow(`
-		SELECT users.id, email, name, admin FROM sessions JOIN users ON users.id = user_id
-		WHERE hash = ? AND expires > ?`, sha256Hex(cookie.Value), time.Now().Unix()).Scan(&u.ID, &u.Email, &u.Name, &u.Admin)
+		SELECT users.id, email, name, admin, COALESCE(avatars.photo_id, '')
+		FROM sessions JOIN users ON users.id = sessions.user_id LEFT JOIN avatars ON avatars.user_id = users.id
+		WHERE hash = ? AND expires > ?`, sha256Hex(cookie.Value), time.Now().Unix()).Scan(&u.ID, &u.Email, &u.Name, &u.Admin, &u.Avatar)
 	return u, err
 }
 

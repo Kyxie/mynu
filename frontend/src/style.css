@@ -256,20 +256,31 @@ header .glass,
   text-align: center;
 }
 .settings-profile {
-  display: flex;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 18px;
   align-items: center;
-  gap: 15px;
-  margin-block: 3px 6px;
+  gap: 14px;
+  padding: 14px 16px;
+  text-align: start;
+  overflow-wrap: anywhere;
 }
 .settings-avatar {
   flex-shrink: 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  object-fit: cover;
 }
-.settings-profile p:first-child {
+.settings-profile-name {
+  display: block;
   font-size: 1.25rem;
 }
-.settings-profile p:last-child {
+.settings-profile-stats {
+  display: block;
   color: var(--color-muted-foreground);
   font-size: 0.92rem;
+}
+.settings-profile-indicator {
+  color: var(--theme-muted);
 }
 .settings-group {
   background: var(--theme-surface);
@@ -888,7 +899,8 @@ input:not([hidden], [type='radio']) {
   }
 }
 @media (hover: hover) {
-  .settings-row:not(:disabled):hover {
+  .settings-row:not(:disabled):hover,
+  .settings-profile:hover {
     background-color: var(--theme-hover);
   }
   .days button:hover span,
@@ -1083,19 +1095,62 @@ input:not([hidden], [type='radio']) {
   width: auto;
 }
 
-.account-actions {
+.site-invitation,
+.account-settings-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.account-profile {
+  display: grid;
+  gap: 18px;
+  padding: 18px 16px 16px;
+}
+
+.account-avatar-control {
+  position: relative;
+  justify-self: center;
+}
+
+.account-avatar-control button {
+  position: absolute;
+  inset-block-end: 0;
+}
+
+.account-camera-button {
+  inset-inline-end: -10px;
+}
+
+.account-camera-button:hover {
+  background: transparent;
+}
+
+.account-camera-badge {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--color-muted-foreground);
+}
+
+.account-avatar-save {
+  inset-inline-start: -10px;
+}
+
+.account-name {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
-.account-actions > button[aria-label] {
-  grid-column: 2;
-}
-
-.account-actions > p {
-  grid-column: 1 / -1;
+.account-name-value {
+  overflow: hidden;
+  color: var(--color-muted-foreground);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 button.menu-delete {

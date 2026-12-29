@@ -13,8 +13,8 @@ import {
 } from 'lucide-react'
 import { Button } from './ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
-import { AccountActions } from './ManageMenu'
-import type { User } from '@/lib/account'
+import { SiteInvitation } from './ManageMenu'
+import { avatarUrl, type User } from '@/lib/account'
 import type { WeekStart } from '@/lib/dates'
 import { languages, messages, type Locale } from '@/lib/locale'
 import { themes, type Theme } from '@/lib/preferences'
@@ -238,7 +238,7 @@ export function Settings({
   slide,
   subpage,
   children,
-  signOut,
+  openAccount,
   joinSharedMenu,
   notifications,
   personalization,
@@ -254,7 +254,7 @@ export function Settings({
   user: User
   subpage?: string
   children?: ReactNode
-  signOut: () => Promise<void>
+  openAccount: () => void
   joinSharedMenu: () => void
   slide?: 'forward' | 'back'
   notifications?: NotificationsProps
@@ -298,19 +298,19 @@ export function Settings({
         <Personalization locale={locale} {...personalization} />
       ) : (
         <>
-          <div className="settings-profile">
-            <img
-              className="settings-avatar"
-              src="/smiling-plate.webp"
-              width="70"
-              height="70"
-              alt=""
-            />
-            <div>
-              <p>{user.name}</p>
-              <p>{t.menuStats(menuCount, dishCount)}</p>
-            </div>
-          </div>
+          <button
+            type="button"
+            className="settings-group settings-profile"
+            aria-label={`${t.account} · ${user.name}`}
+            onClick={openAccount}
+          >
+            <img className="settings-avatar" src={avatarUrl(user)} width="64" height="64" alt="" />
+            <span>
+              <span className="settings-profile-name">{user.name}</span>
+              <span className="settings-profile-stats">{t.menuStats(menuCount, dishCount)}</span>
+            </span>
+            <ChevronRight size={18} className="settings-profile-indicator" aria-hidden />
+          </button>
           <div className="settings-group">
             <Row
               icon={BookOpen}
@@ -328,7 +328,7 @@ export function Settings({
           <div className="settings-group">
             <Row icon={FileDown} label={t.backupRestore} />
           </div>
-          <AccountActions locale={locale} admin={user.admin} signOut={signOut} />
+          {user.admin && <SiteInvitation locale={locale} />}
         </>
       )}
     </main>

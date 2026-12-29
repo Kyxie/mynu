@@ -86,7 +86,7 @@ func (s *Store) writePhoto(id string, data []byte) error {
 
 func (s *Store) removePhoto(id string) {
 	if err := os.Remove(s.photoPath(id)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Print("Could not remove dish photo")
+		log.Print("Could not remove photo")
 	}
 }
 
@@ -105,6 +105,9 @@ func (s *Store) Handler() http.Handler {
 	mux.HandleFunc("GET /api/account", s.authenticated(func(w http.ResponseWriter, _ *http.Request, u user) {
 		writeJSON(w, u)
 	}))
+	mux.HandleFunc("PATCH /api/account", s.authenticated(s.updateAccount))
+	mux.HandleFunc("DELETE /api/account", s.authenticated(s.deleteAccount))
+	mux.HandleFunc("GET /api/account/avatar/{id}", s.authenticated(s.accountAvatar))
 	mux.HandleFunc("POST /api/invitations", s.authenticated(s.invite))
 	mux.HandleFunc("GET /api/invitations", s.authenticated(s.pendingMenus))
 	mux.HandleFunc("POST /api/invitations/{menu}/accept", s.authenticated(s.acceptMenu))
@@ -178,17 +181,22 @@ func readDishForm(w http.ResponseWriter, r *http.Request) (string, []byte, bool)
 		return "", nil, false
 	}
 	defer f.Close()
+	photo, ok := readJPEG(w, f, 1920)
+	return name, photo, ok
+}
+
+func readJPEG(w http.ResponseWriter, f io.Reader, maxSize int) ([]byte, bool) {
 	photo, err := io.ReadAll(f)
 	cfg, decodeErr := jpeg.DecodeConfig(bytes.NewReader(photo))
-	if err != nil || decodeErr != nil || cfg.Width > 1920 || cfg.Height > 1920 {
+	if err != nil || decodeErr != nil || cfg.Width > maxSize || cfg.Height > maxSize {
 		http.Error(w, "invalid-photo", 400)
-		return "", nil, false
+		return nil, false
 	}
 	if _, err = jpeg.Decode(bytes.NewReader(photo)); err != nil {
 		http.Error(w, "invalid-photo", 400)
-		return "", nil, false
+		return nil, false
 	}
-	return name, photo, true
+	return photo, true
 }
 
 func readMenu(tx *sql.Tx, id string, owner bool) (menu, error) {

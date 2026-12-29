@@ -17,8 +17,15 @@ import { Calendar } from './components/Calendar'
 import { PhotoPicker, PhotoReview, DishEditor, EmptyMenu, type Draft } from './components/Photos'
 import { Settings } from './components/Settings'
 import { Account } from './components/Account'
+import { AccountSettings } from './components/AccountSettings'
 import { JoinMenu, ManageMenu } from './components/ManageMenu'
-import type { AccessResult, MenuInfo, UsedLoginCode, User } from './lib/account'
+import {
+  avatarUrl,
+  type AccessResult,
+  type MenuInfo,
+  type UsedLoginCode,
+  type User,
+} from './lib/account'
 import { dateKey } from './lib/dates'
 import { initialLocale, messages, saveLocale, type ErrorMessage, type Locale } from './lib/locale'
 import {
@@ -41,6 +48,7 @@ import {
 type Panel = 'picker' | 'review' | 'choose' | 'edit'
 type SettingsPage =
   | '#settings'
+  | '#settings/account'
   | '#settings/notifications'
   | '#settings/personalization'
   | '#settings/manage'
@@ -52,6 +60,7 @@ function settingsPage() {
   if (hash === '#settings/language') return '#settings/personalization'
   if (
     hash === '#settings' ||
+    hash === '#settings/account' ||
     hash === '#settings/notifications' ||
     hash === '#settings/personalization' ||
     hash === '#settings/manage' ||
@@ -209,6 +218,7 @@ function Workspace({
   removeMenu,
   createMenu,
   joinMenu,
+  updateUser,
   signOut,
   expired,
 }: {
@@ -220,6 +230,7 @@ function Workspace({
   removeMenu: (id: string, replacement: MenuInfo | null) => void
   createMenu: (menu: MenuInfo) => void
   joinMenu: (id: string) => Promise<void>
+  updateUser: (user: User) => void
   signOut: () => Promise<void>
   expired: () => void
 }) {
@@ -484,14 +495,16 @@ function Workspace({
         menuCount={menus.length}
         menuName={active.name}
         user={user}
-        signOut={signOut}
+        openAccount={() => openSettings('#settings/account')}
         joinSharedMenu={() => openSettings('#settings/join')}
         subpage={
-          settings === '#settings/manage'
-            ? t.manageMenu
-            : settings === '#settings/join'
-              ? t.joinSharedMenu
-              : undefined
+          settings === '#settings/account'
+            ? t.account
+            : settings === '#settings/manage'
+              ? t.manageMenu
+              : settings === '#settings/join'
+                ? t.joinSharedMenu
+                : undefined
         }
         slide={slide}
         notifications={
@@ -530,6 +543,15 @@ function Workspace({
         manageMenu={() => openSettings('#settings/manage')}
         back={backFromSettings}
       >
+        {settings === '#settings/account' && (
+          <AccountSettings
+            locale={locale}
+            user={user}
+            updateUser={updateUser}
+            signOut={signOut}
+            expired={expired}
+          />
+        )}
         {settings === '#settings/manage' && (
           <ManageMenu
             locale={locale}
@@ -603,7 +625,7 @@ function Workspace({
             aria-label={t.settings}
             onClick={() => openSettings('#settings')}
           >
-            <img src="/smiling-plate.webp" width="40" height="40" alt="" />
+            <img className="settings-avatar" src={avatarUrl(user)} width="40" height="40" alt="" />
           </Button>
         </header>
         {!panel && message}
@@ -876,6 +898,9 @@ export function App() {
         updateMenus(() => [])
         setError(false)
         setRetry((value) => value + 1)
+      }}
+      updateUser={(user) => {
+        setSession((state) => (state?.user.id === user.id ? { ...state, user } : state))
       }}
       signOut={async () => {
         await request('sign-out', 'POST')

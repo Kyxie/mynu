@@ -367,6 +367,56 @@ func TestDeletingLastMenuCreatesPrivateReplacement(t *testing.T) {
 	call(t, h, "GET", path, nil, admin, 404)
 }
 
+func TestAccountProfileAndDeletion(t *testing.T) {
+	photoDir := t.TempDir()
+	s, _, deliver := testStore(t, t.TempDir(), photoDir)
+	h := s.Handler()
+	admin := login(t, h, deliver, adminEmail)
+	adminMenu := "/api/menus/" + defaultMenu(t, h, admin)
+	call(t, h, "POST", adminMenu+"/invitations", map[string]string{"email": guestEmail}, admin, 204)
+	register(t, h, mailedToken(t, deliver, guestEmail), "Guest")
+	guest := login(t, h, deliver, guestEmail)
+	guestMenus := decode[[]menuInfo](t, call(t, h, "GET", "/api/menus", nil, guest, 200))
+	guestMenu := "/api/menus/" + guestMenus[0].ID
+	var jpegBytes bytes.Buffer
+	if err := jpeg.Encode(&jpegBytes, image.NewRGBA(image.Rect(0, 0, 12, 12)), nil); err != nil {
+		t.Fatal(err)
+	}
+	photo := jpegBytes.Bytes()
+	dish := decode[menu](t, send(t, h, form(t, "POST", guestMenu+"/dishes", "Soup", photo), guest, 200)).Dishes[0]
+	call(t, h, "GET", "/api/photos/"+dish.ID, nil, guest, 200)
+	first := decode[user](t, send(t, h, form(t, "PATCH", "/api/account", "Guest", photo), guest, 200))
+	updated := decode[user](t, send(t, h, form(t, "PATCH", "/api/account", " New name ", photo), guest, 200))
+	if updated.Name != "New name" || updated.Avatar == "" || updated.Avatar == first.Avatar {
+		t.Fatal("profile update did not replace the avatar and trim the name")
+	}
+	send(t, h, form(t, "PATCH", "/api/account", "Invalid update", []byte("invalid")), guest, 400)
+	if got := decode[user](t, call(t, h, "GET", "/api/account", nil, guest, 200)); got != updated {
+		t.Fatal("profile changed after invalid upload")
+	}
+	updated = decode[user](t, send(t, h, form(t, "PATCH", "/api/account", "Renamed", nil), guest, 200))
+	avatarPath := "/api/account/avatar/" + updated.Avatar
+	if res := call(t, h, "GET", avatarPath, nil, guest, 200); !bytes.Equal(res.Body.Bytes(), photo) {
+		t.Fatal("avatar photo mismatch after name-only update")
+	}
+	call(t, h, "GET", avatarPath, nil, admin, 404)
+	call(t, h, "GET", avatarPath, nil, nil, 401)
+	call(t, h, "DELETE", "/api/account", nil, admin, 403)
+	res := call(t, h, "DELETE", "/api/account", nil, guest, 204)
+	if sessionCookie(t, res).MaxAge >= 0 {
+		t.Fatal("account deletion did not clear the session cookie")
+	}
+	call(t, h, "GET", "/api/account", nil, guest, 401)
+	members := decode[[]user](t, call(t, h, "GET", adminMenu+"/members", nil, admin, 200))
+	if len(members) != 1 || members[0].ID == updated.ID {
+		t.Fatal("deleted account still belongs to the administrator's menu")
+	}
+	entries, err := os.ReadDir(photoDir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("photo directory still contains data for the deleted account: %v (%v)", entries, err)
+	}
+}
+
 func TestLegacyMenuMigration(t *testing.T) {
 	dataDir, photoDir := t.TempDir(), t.TempDir()
 	const id = "11111111111111111111111111111111"

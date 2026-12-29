@@ -35,14 +35,14 @@ export async function request<T = Menu>(
 }
 
 // Re-encode locally to limit upload size and discard location metadata.
-export async function preparePhoto(file: File): Promise<Blob> {
+export async function preparePhoto(file: File, maxSize = 1600): Promise<Blob> {
   const url = URL.createObjectURL(file)
   try {
     const image = new Image()
     image.src = url
     await image.decode()
     const canvas = document.createElement('canvas')
-    const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight))
+    const scale = Math.min(1, maxSize / Math.max(image.naturalWidth, image.naturalHeight))
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
     const ctx = canvas.getContext('2d')!

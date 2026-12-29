@@ -12,13 +12,15 @@ Mynu creates the account for `MYNU_ADMIN_EMAIL` when it initializes a fresh data
 
 Users log in with a six-digit email code once their account exists. Re-entering the same email keeps its current code. **Resend code** replaces it after the one-minute cooldown. Codes expire after 10 minutes and can be used once. Menu owners can also invite an existing user or an email the administrator has already invited. These invitations can be accepted under **Settings → Join a shared menu** after logging in.
 
+Open the profile card in Settings to change your name or avatar, sign out, or delete your account. Deleting an account also deletes its owned menus and removes its memberships. The deployment administrator account is managed through `MYNU_ADMIN_EMAIL`.
+
 **Manage menu** switches, creates, renames and deletes menus. Owners can invite and remove members. Deleting the last menu you own creates a fresh default menu. Members can view the dishes and photos of the menu they joined. Every other menu is private until it is shared. The calendar is private to the owner of each menu.
 
 ## Planned features
 
 - **Dish illustrations.** Turn an uploaded meal photo into a hand-drawn illustration. Use the photo for the subject and the [pot artwork and dish prompt](docs/art/README.md#dish-photo-prompt) for the drawing style. Today the browser sends a resized JPEG to `POST /api/menus/{menu}/dishes` and Go stores it in `/photos`. Generation is pending. The model, processing location, and storage of generated images are open decisions.
 - **Dish requests.** Let a shared-menu member request a dish and let the menu owner schedule it.
-- **App icons.** The browser favicon and PWA installation icons are pending new artwork. The header uses a generic profile placeholder.
+- **App icons.** The browser favicon and PWA installation icons are pending new artwork.
 
 ## Development
 

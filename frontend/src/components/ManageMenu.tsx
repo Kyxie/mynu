@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Check, ChevronRight, LogOut, Pencil, UserMinus, X } from 'lucide-react'
+import { Check, ChevronRight, Pencil, UserMinus, X } from 'lucide-react'
 import { Button } from './ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
 import { accountError, type Member, type MenuInfo, type MenuInvite } from '@/lib/account'
@@ -14,7 +14,7 @@ type Action = {
   run: (value: string) => Promise<void>
 }
 
-function ActionSheet({
+export function ActionSheet({
   action,
   locale,
   close,
@@ -107,56 +107,24 @@ function inviteAction(
   }
 }
 
-export function AccountActions({
-  locale,
-  admin,
-  signOut,
-}: {
-  locale: Locale
-  admin: boolean
-  signOut: () => Promise<void>
-}) {
+export function SiteInvitation({ locale }: { locale: Locale }) {
   const t = messages[locale]
   const [action, setAction] = useState<Action>()
   const [notice, setNotice] = useState<string>()
-  const [error, setError] = useState<string>()
-  const [busy, setBusy] = useState(false)
   return (
-    <div className="account-actions">
-      {admin && (
-        <Button
-          variant="outline"
-          onClick={() => {
-            setNotice(undefined)
-            setAction(
-              inviteAction(t, 'invitations', t.inviteToSite, () => setNotice(t.invitationSent)),
-            )
-          }}
-        >
-          {t.inviteToSite}
-        </Button>
-      )}
+    <div className="site-invitation">
       <Button
-        variant="glass"
-        size="icon"
-        aria-label={t.signOut}
-        disabled={busy}
-        onClick={async () => {
-          setError(undefined)
-          setBusy(true)
-          try {
-            await signOut()
-          } catch (error) {
-            setError(accountError(error, locale))
-          } finally {
-            setBusy(false)
-          }
+        variant="outline"
+        onClick={() => {
+          setNotice(undefined)
+          setAction(
+            inviteAction(t, 'invitations', t.inviteToSite, () => setNotice(t.invitationSent)),
+          )
         }}
       >
-        <LogOut size={20} />
+        {t.inviteToSite}
       </Button>
       {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
       {action && <ActionSheet action={action} locale={locale} close={() => setAction(undefined)} />}
     </div>
   )
