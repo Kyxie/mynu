@@ -36,6 +36,7 @@ func Handler(app *service.Service, authentication *auth.Service, assets fs.FS, c
 	mux.HandleFunc("POST /api/access/accept", s.access(false))
 	mux.HandleFunc("GET /api/account", s.authenticated(s.account))
 	mux.HandleFunc("PATCH /api/account", s.authenticated(s.updateAccount))
+	mux.HandleFunc("PATCH /api/account/preferences", s.authenticated(s.updatePreferences))
 	mux.HandleFunc("DELETE /api/account", s.authenticated(s.deleteAccount))
 	mux.HandleFunc("GET /api/account/avatar/{id}", s.authenticated(s.accountAvatar))
 	mux.HandleFunc("GET /api/admin/users", s.authenticated(s.accounts))

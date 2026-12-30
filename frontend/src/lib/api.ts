@@ -7,10 +7,12 @@ export class RequestError extends Error {
   }
 }
 
+type RequestBody = FormData | Blob | Record<string, string | number | boolean>
+
 async function send(
   path: string,
   method = 'GET',
-  body?: FormData | Blob | Record<string, string>,
+  body?: RequestBody,
   signal?: AbortSignal,
 ): Promise<Response> {
   const json = body && !(body instanceof FormData) && !(body instanceof Blob)
@@ -27,7 +29,7 @@ async function send(
 export async function request<T = void>(
   path: string,
   method = 'GET',
-  body?: FormData | Blob | Record<string, string>,
+  body?: RequestBody,
   signal?: AbortSignal,
 ): Promise<T> {
   const result = await send(path, method, body, signal)

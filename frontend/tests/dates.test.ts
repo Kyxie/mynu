@@ -12,13 +12,13 @@ test('a planned meal becomes eaten on its local date or when marked early', () =
 })
 
 test('December 2026 includes Mondays first and the next January', () => {
-  const days = monthGrid(new Date(2026, 11, 27)).map(dateKey)
+  const days = monthGrid(new Date(2026, 11, 27), 1).map(dateKey)
   assert.equal(days[0], '2026-11-30')
   assert.equal(days[27], '2026-12-27')
   assert.equal(days[41], '2027-01-10')
 })
-test('the same month can start each week on Sunday', () => {
-  const days = monthGrid(new Date(2026, 11, 27), 0).map(dateKey)
+test('the same month starts each week on Sunday by default', () => {
+  const days = monthGrid(new Date(2026, 11, 27)).map(dateKey)
   assert.equal(days[0], '2026-11-29')
   assert.equal(days[28], '2026-12-27')
   assert.equal(days[41], '2027-01-09')

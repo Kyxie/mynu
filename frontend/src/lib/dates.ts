@@ -20,8 +20,9 @@ export function calendarDate(day: Date, locale: Locale) {
 }
 
 export type WeekStart = 0 | 1
+export const defaultWeekStart: WeekStart = 0
 
-export function monthGrid(day: Date, weekStart: WeekStart = 1) {
+export function monthGrid(day: Date, weekStart: WeekStart = defaultWeekStart) {
   const year = day.getFullYear(),
     month = day.getMonth()
   const offset = (new Date(year, month, 1).getDay() - weekStart + 7) % 7

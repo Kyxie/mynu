@@ -45,6 +45,7 @@ function Row({
 
 type NotificationsProps = {
   enabled: boolean
+  saving: boolean
   change: (enabled: boolean) => void
 }
 
@@ -61,13 +62,19 @@ function notificationPermission() {
   return 'unavailable'
 }
 
-function Notifications({ locale, enabled, change }: NotificationsProps & { locale: Locale }) {
+function Notifications({
+  locale,
+  enabled,
+  saving,
+  change,
+}: NotificationsProps & { locale: Locale }) {
   const t = messages[locale]
   const [permission, setPermission] = useState(notificationPermission)
   const [requesting, setRequesting] = useState(false)
   const [failed, setFailed] = useState(false)
   const checked = enabled && permission === 'granted'
   const blocked = permission === 'denied' || permission === 'unavailable'
+  const disabled = blocked || requesting || saving
   const status =
     permission === 'denied'
       ? t.notificationsBlocked
@@ -109,7 +116,7 @@ function Notifications({ locale, enabled, change }: NotificationsProps & { local
 
   return (
     <>
-      <label className="settings-group notification-row" data-disabled={blocked || requesting}>
+      <label className="settings-group notification-row" data-disabled={disabled}>
         <span className="notification-label" id="notification-label">
           {t.enableNotifications}
         </span>
@@ -120,7 +127,7 @@ function Notifications({ locale, enabled, change }: NotificationsProps & { local
           aria-labelledby="notification-label"
           aria-describedby={status ? 'notification-status' : undefined}
           checked={checked}
-          disabled={blocked || requesting}
+          disabled={disabled}
           onChange={() => void toggle()}
         />
         <span className="notification-switch" aria-hidden />
@@ -137,6 +144,7 @@ function Notifications({ locale, enabled, change }: NotificationsProps & { local
 type PersonalizationProps = {
   theme: Theme
   weekStart: WeekStart
+  saving: boolean
   changeTheme: (theme: Theme) => void
   changeWeekStart: (day: WeekStart) => void
   changeLocale: (locale: Locale) => void
@@ -146,6 +154,7 @@ function Personalization({
   locale,
   theme,
   weekStart,
+  saving,
   changeTheme,
   changeWeekStart,
   changeLocale,
@@ -155,7 +164,7 @@ function Personalization({
     <div className="settings-group personalization">
       <div className="appearance">
         <h2 id="appearance-title">{t.appearance}</h2>
-        <fieldset className="theme-options" aria-labelledby="appearance-title">
+        <fieldset className="theme-options" aria-labelledby="appearance-title" disabled={saving}>
           {themes.map((option) => (
             <label key={option} className="theme-option" data-choice={option}>
               <input
@@ -179,6 +188,7 @@ function Personalization({
           className="week-start"
           data-week-start={weekStart}
           aria-labelledby="week-start-title"
+          disabled={saving}
         >
           <span className="week-start-highlight" aria-hidden />
           {([1, 0] as const).map((day) => (
@@ -197,7 +207,7 @@ function Personalization({
       </div>
       <Drawer autoFocus>
         <DrawerTrigger asChild>
-          <button type="button" className="preference-row language-trigger">
+          <button type="button" className="preference-row language-trigger" disabled={saving}>
             <span>{t.language}</span>
             <span className="language-value">
               <span lang={locale}>{languages[locale]}</span>
@@ -219,6 +229,7 @@ function Personalization({
                     className="settings-row language-option"
                     lang={language}
                     aria-current={language === locale ? 'true' : undefined}
+                    disabled={saving}
                     onClick={() => changeLocale(language)}
                   >
                     <span>{languages[language]}</span>
@@ -247,6 +258,7 @@ export function Settings({
   openAdmin,
   notifications,
   personalization,
+  preferenceError,
   openNotifications,
   openPersonalization,
   manageMenu,
@@ -267,6 +279,7 @@ export function Settings({
   slide?: 'forward' | 'back'
   notifications?: NotificationsProps
   personalization?: PersonalizationProps
+  preferenceError: boolean
   openNotifications: () => void
   openPersonalization: () => void
   manageMenu: () => void
@@ -316,6 +329,9 @@ export function Settings({
           </Button>
         )}
       </header>
+      {preferenceError && (notifications || personalization) && (
+        <Alert variant="error">{t.preferencesSaveFailed}</Alert>
+      )}
       {subpage ? (
         children
       ) : notifications ? (

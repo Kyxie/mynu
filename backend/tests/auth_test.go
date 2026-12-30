@@ -137,6 +137,69 @@ func login(t *testing.T, h http.Handler, deliver <-chan sentMail, email string) 
 	return sessionCookie(t, call(t, h, "POST", "/api/sign-in/verify", map[string]string{"email": email, "code": code}, nil, 200))
 }
 
+func TestAccountPreferences(t *testing.T) {
+	dataDir, photoDir := t.TempDir(), t.TempDir()
+	s, config, deliver := testStore(t, dataDir, photoDir)
+	h := s.Handler()
+	admin := login(t, h, deliver, adminEmail)
+	call(t, h, "POST", "/api/invitations", map[string]string{"email": guestEmail}, admin, 204)
+	register(t, h, mailedToken(t, deliver, guestEmail), "Guest")
+	guest := login(t, h, deliver, guestEmail)
+
+	type preferences struct {
+		Locale        string
+		Theme         string
+		WeekStart     int
+		Notifications bool
+	}
+	read := func(h http.Handler, cookie *http.Cookie, want preferences) {
+		t.Helper()
+		account := decode[struct{ Preferences preferences }](t, call(t, h, "GET", "/api/account", nil, cookie, 200))
+		if account.Preferences != want {
+			t.Fatalf("preferences = %+v, want %+v", account.Preferences, want)
+		}
+	}
+	patch := func(cookie *http.Cookie, body string, status int) {
+		t.Helper()
+		const path = "/api/account/preferences"
+		send(t, h, httptest.NewRequest("PATCH", path, strings.NewReader(body)), cookie, status)
+	}
+	defaults := preferences{"zh-CN", "brown", 0, false}
+	read(h, guest, defaults)
+	patch(nil, `{"theme":"white"}`, 401)
+	patch(guest, `{"theme":"white","weekStart":2}`, 400)
+	read(h, guest, defaults)
+	patch(guest, `{"initialize":true,"locale":"en","theme":"white"}`, 200)
+	patch(guest, `{"weekStart":1,"notifications":true}`, 200)
+	fixture, err := sql.Open("sqlite", filepath.Join(dataDir, "mynu.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fixture.Close()
+	if _, err := fixture.Exec("UPDATE login_codes SET created = ? WHERE email = ?", time.Now().Add(-2*time.Minute).Unix(), guestEmail); err != nil {
+		t.Fatal(err)
+	}
+	input := map[string]string{"email": guestEmail}
+	call(t, h, "POST", "/api/sign-in/resend", input, nil, 202)
+	input["code"] = mailedCode(t, deliver, guestEmail)
+	otherBrowser := sessionCookie(t, call(t, h, "POST", "/api/sign-in/verify", input, nil, 200))
+	want := preferences{"en", "white", 1, true}
+	read(h, otherBrowser, want)
+	patch(otherBrowser, `{"initialize":true,"locale":"zh-CN","theme":"black"}`, 200)
+	read(h, guest, want)
+	read(h, admin, defaults)
+
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := mynu.Open(dataDir, photoDir, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { reopened.Close() })
+	read(reopened.Handler(), otherBrowser, want)
+}
+
 func TestLoginCodes(t *testing.T) {
 	dataDir := t.TempDir()
 	s, _, deliver := testStore(t, dataDir, t.TempDir())

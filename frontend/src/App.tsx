@@ -32,13 +32,14 @@ import { RequestError, request, requestImage } from './lib/api'
 import { currentAccount, signOut } from './auth/client'
 import type { UsedLoginCode } from './auth/useLoginCode'
 import { calendarDate, dateKey } from './lib/dates'
-import { initialLocale, messages, saveLocale, type ErrorMessage, type Locale } from './lib/locale'
+import { messages, type ErrorMessage, type Locale } from './lib/locale'
 import { photoPickerAccept } from './lib/photo-format'
 import {
-  initialNotifications,
-  initialTheme,
-  initialWeekStart,
-  savePreference,
+  cacheShellTheme,
+  clearLegacyPreferences,
+  defaultPreferences,
+  legacyPreferences,
+  type Preferences,
 } from './lib/preferences'
 import {
   dishDraft,
@@ -207,6 +208,10 @@ function SortMenu({
 
 function Workspace({
   user,
+  preferences,
+  savePreferences,
+  savingPreferences,
+  preferenceError,
   active,
   menus,
   selectMenu,
@@ -220,6 +225,10 @@ function Workspace({
   expired,
 }: {
   user: User
+  preferences: Preferences
+  savePreferences: (changes: Partial<Preferences>) => void
+  savingPreferences: boolean
+  preferenceError: boolean
   active?: MenuInfo
   menus: MenuInfo[]
   selectMenu: (id: string) => void
@@ -232,10 +241,7 @@ function Workspace({
   signOut: () => Promise<void>
   expired: () => void
 }) {
-  const [locale, setLocale] = useState(initialLocale)
-  const [theme, setTheme] = useState(initialTheme)
-  const [weekStart, setWeekStart] = useState(initialWeekStart)
-  const [notificationsEnabled, setNotificationsEnabled] = useState(initialNotifications)
+  const { locale, theme, weekStart, notifications: notificationsEnabled } = preferences
   const t = messages[locale]
   const endpoint = active && 'menus/' + active.id
   const canViewSummary = active?.owner ?? true
@@ -285,23 +291,6 @@ function Workspace({
       urls.forEach((url) => URL.revokeObjectURL(url))
     }
   }, [])
-
-  useLayoutEffect(() => {
-    const root = document.documentElement
-    const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    const system = window.matchMedia('(prefers-color-scheme: dark)')
-    const updateColor = () => {
-      if (color) color.content = getComputedStyle(root).backgroundColor
-    }
-    root.dataset.theme = theme
-    updateColor()
-    system.addEventListener('change', updateColor)
-    return () => system.removeEventListener('change', updateColor)
-  }, [theme])
-
-  useEffect(() => {
-    document.documentElement.lang = locale
-  }, [locale])
 
   const navigateSettings = useCallback((page: SettingsPage | null, nativeSlide = false) => {
     const previous = settingsTarget.current
@@ -759,10 +748,8 @@ function Workspace({
           settings === '#settings/notifications'
             ? {
                 enabled: notificationsEnabled,
-                change: (value) => {
-                  savePreference('notifications', value)
-                  setNotificationsEnabled(value)
-                },
+                saving: savingPreferences,
+                change: (notifications) => savePreferences({ notifications }),
               }
             : undefined
         }
@@ -771,21 +758,14 @@ function Workspace({
             ? {
                 theme,
                 weekStart,
-                changeTheme: (value) => {
-                  savePreference('theme', value)
-                  setTheme(value)
-                },
-                changeWeekStart: (value) => {
-                  savePreference('weekStart', value)
-                  setWeekStart(value)
-                },
-                changeLocale: (value) => {
-                  saveLocale(value)
-                  setLocale(value)
-                },
+                saving: savingPreferences,
+                changeTheme: (theme) => savePreferences({ theme }),
+                changeWeekStart: (weekStart) => savePreferences({ weekStart }),
+                changeLocale: (locale) => savePreferences({ locale }),
               }
             : undefined
         }
+        preferenceError={preferenceError}
         openNotifications={() => openSettings('#settings/notifications')}
         openPersonalization={() => openSettings('#settings/personalization')}
         manageMenu={() => openSettings('#settings/manage')}
@@ -1137,11 +1117,19 @@ export function App() {
   const [token, setToken] = useState(accessToken)
   const [registration, setRegistration] = useState<AccessResult>()
   const [usedCode, setUsedCode] = useState<UsedLoginCode>()
-  const [session, setSession] = useState<{ user: User; menus?: MenuInfo[] } | null>()
+  const [session, setSession] = useState<{
+    user: User
+    menus?: MenuInfo[]
+    preferences?: Preferences
+  } | null>()
   const [activeId, setActiveId] = useState<string>()
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
-  const locale = initialLocale()
+  const [savingPreferences, setSavingPreferences] = useState(false)
+  const [preferenceError, setPreferenceError] = useState(false)
+  const preferences = session?.preferences ?? defaultPreferences
+  const { locale } = preferences
+  const accountTheme = session?.preferences?.theme
   const t = messages[locale]
 
   useEffect(() => {
@@ -1153,15 +1141,30 @@ export function App() {
   useEffect(() => {
     const controller = new AbortController()
     async function loadSession() {
+      const { signal } = controller
       try {
-        const user = await currentAccount<User>(controller.signal)
-        const menus = await request<MenuInfo[]>('menus', 'GET', undefined, controller.signal)
-        if (!controller.signal.aborted) {
-          setSession({ user, menus })
+        const { preferences: saved, ...user } = await currentAccount<
+          User & { preferences: Preferences }
+        >(signal)
+        let preferences = saved
+        const legacy = legacyPreferences()
+        if (Object.keys(legacy).length) {
+          preferences = await request<Preferences>(
+            'account/preferences',
+            'PATCH',
+            { ...legacy, initialize: true },
+            signal,
+          )
+          if (!signal.aborted) clearLegacyPreferences()
+        }
+        const menus = await request<MenuInfo[]>('menus', 'GET', undefined, signal)
+        if (!signal.aborted) {
+          setSession({ user, menus, preferences })
           setError(false)
+          setPreferenceError(false)
         }
       } catch (error) {
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
         if (error instanceof RequestError && error.status === 401) setSession(null)
         else setError(true)
       }
@@ -1171,14 +1174,21 @@ export function App() {
   }, [retry])
 
   useLayoutEffect(() => {
-    if (!session || token) {
-      const root = document.documentElement
-      root.lang = locale
-      root.dataset.theme = initialTheme()
-      const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    const root = document.documentElement
+    root.lang = locale
+    if (accountTheme) {
+      root.dataset.theme = accountTheme
+      cacheShellTheme(accountTheme)
+    }
+    const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    const system = window.matchMedia('(prefers-color-scheme: dark)')
+    const updateColor = () => {
       if (color) color.content = getComputedStyle(root).backgroundColor
     }
-  }, [locale, session, token])
+    updateColor()
+    system.addEventListener('change', updateColor)
+    return () => system.removeEventListener('change', updateColor)
+  }, [locale, accountTheme])
 
   function closeAccess() {
     resetLocation()
@@ -1249,10 +1259,30 @@ export function App() {
     setSession((state) => (state?.menus ? { ...state, menus: update(state.menus) } : state))
   }
 
+  async function savePreferences(changes: Partial<Preferences>) {
+    if (savingPreferences || !session) return
+    const userId = session.user.id
+    setSavingPreferences(true)
+    setPreferenceError(false)
+    try {
+      const preferences = await request<Preferences>('account/preferences', 'PATCH', changes)
+      setSession((state) => (state?.user.id === userId ? { ...state, preferences } : state))
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 401) expired()
+      else setPreferenceError(true)
+    } finally {
+      setSavingPreferences(false)
+    }
+  }
+
   return (
     <Workspace
       key={session.user.id + ':' + (active?.id ?? '')}
       user={session.user}
+      preferences={preferences}
+      savePreferences={savePreferences}
+      savingPreferences={savingPreferences}
+      preferenceError={preferenceError}
       active={active}
       menus={session.menus}
       selectMenu={setActiveId}
@@ -1276,7 +1306,7 @@ export function App() {
         await request('invitations/' + id + '/accept', 'POST')
         resetLocation()
         setActiveId(id)
-        setSession((state) => state && { user: state.user })
+        setSession((state) => state && { user: state.user, preferences: state.preferences })
         setError(false)
         setRetry((value) => value + 1)
       }}

@@ -1,31 +1,7 @@
 export const languages = { en: 'English', 'zh-CN': '简体中文' }
 export type Locale = keyof typeof languages
+export const defaultLocale: Locale = 'zh-CN'
 export type ErrorMessage = 'connectionFailed' | 'dishInUse' | 'menuUpdateFailed' | 'photoOpenFailed'
-
-const preference = 'mynu.locale'
-
-export function initialLocale(): Locale {
-  try {
-    const saved = localStorage.getItem(preference)
-    if (saved === 'en' || saved === 'zh-CN') return saved
-  } catch {
-    // Storage can be unavailable in private browsing.
-  }
-  for (const language of navigator.languages) {
-    const base = language.toLowerCase().split('-')[0]
-    if (base === 'en') return 'en'
-    if (base === 'zh') return 'zh-CN'
-  }
-  return 'en'
-}
-
-export function saveLocale(locale: Locale) {
-  try {
-    localStorage.setItem(preference, locale)
-  } catch {
-    // The language can still change for the current session.
-  }
-}
 
 const en = {
   mainNavigation: 'Main navigation',
@@ -229,6 +205,7 @@ const en = {
   notificationsUnavailable: 'Notifications are unavailable here.',
   notificationPermissionFailed: 'Could not request notification permission. Try again.',
   personalization: 'Personalization',
+  preferencesSaveFailed: 'Could not save your settings. Try again.',
   appearance: 'Appearance',
   themes: {
     cream: 'Cream',
@@ -476,6 +453,7 @@ export const messages: Record<Locale, typeof en> = {
     notificationsUnavailable: '当前环境无法使用通知。',
     notificationPermissionFailed: '无法请求通知权限，请重试。',
     personalization: '个性化',
+    preferencesSaveFailed: '设置保存失败，请重试。',
     appearance: '外观',
     themes: {
       cream: '米色',

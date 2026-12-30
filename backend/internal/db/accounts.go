@@ -2,9 +2,39 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 
 	"github.com/kyxie/mynu/internal/model"
 )
+
+func (q Queries) Preferences(userID string) (model.Preferences, error) {
+	var p model.Preferences
+	err := q.conn.QueryRow(`SELECT locale, theme, week_start, notifications FROM account_preferences WHERE user_id = ?`,
+		userID).Scan(&p.Locale, &p.Theme, &p.WeekStart, &p.Notifications)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.DefaultPreferences(), nil
+	}
+	return p, err
+}
+
+func (q Queries) UpdatePreferences(userID string, changes model.PreferenceChanges) (model.Preferences, error) {
+	defaults := model.DefaultPreferences()
+	update := changes
+	if changes.Initialize {
+		// Browser preferences can seed an account only before its first save.
+		update = model.PreferenceChanges{}
+	}
+	var p model.Preferences
+	err := q.conn.QueryRow(`INSERT INTO account_preferences(user_id, locale, theme, week_start, notifications)
+		VALUES (?, COALESCE(?, ?), COALESCE(?, ?), COALESCE(?, ?), COALESCE(?, ?))
+		ON CONFLICT(user_id) DO UPDATE SET locale = COALESCE(?, locale), theme = COALESCE(?, theme),
+			week_start = COALESCE(?, week_start), notifications = COALESCE(?, notifications)
+		RETURNING locale, theme, week_start, notifications`,
+		userID, changes.Locale, defaults.Locale, changes.Theme, defaults.Theme, changes.WeekStart, defaults.WeekStart,
+		changes.Notifications, defaults.Notifications, update.Locale, update.Theme, update.WeekStart, update.Notifications,
+	).Scan(&p.Locale, &p.Theme, &p.WeekStart, &p.Notifications)
+	return p, err
+}
 
 func (q Queries) AdminEmail() (string, error) {
 	var email string

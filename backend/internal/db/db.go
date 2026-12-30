@@ -10,6 +10,13 @@ import (
 
 const schema = `
 CREATE UNIQUE INDEX IF NOT EXISTS one_admin ON users(admin) WHERE admin = 1;
+CREATE TABLE IF NOT EXISTS account_preferences (
+	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	locale TEXT NOT NULL,
+	theme TEXT NOT NULL,
+	week_start INTEGER NOT NULL,
+	notifications INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS avatars (
 	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
 	photo_id TEXT NOT NULL UNIQUE

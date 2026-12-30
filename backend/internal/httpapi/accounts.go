@@ -9,7 +9,24 @@ import (
 )
 
 func (s *controller) account(w http.ResponseWriter, _ *http.Request, u model.User) {
-	writeJSON(w, u)
+	preferences, err := s.app.Preferences(u)
+	writeResult(w, struct {
+		model.User
+		Preferences model.Preferences `json:"preferences"`
+	}{u, preferences}, err)
+}
+
+func (s *controller) updatePreferences(w http.ResponseWriter, r *http.Request, u model.User) {
+	var changes model.PreferenceChanges
+	if !readJSON(w, r, &changes) {
+		return
+	}
+	if !changes.Valid() {
+		http.Error(w, "invalid-form", http.StatusBadRequest)
+		return
+	}
+	preferences, err := s.app.UpdatePreferences(u, changes)
+	writeResult(w, preferences, err)
 }
 
 func (s *controller) accounts(w http.ResponseWriter, _ *http.Request, u model.User) {

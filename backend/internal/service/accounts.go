@@ -80,6 +80,14 @@ func (s *Service) Account(account auth.Account) (model.User, error) {
 	return model.User{Account: account, Avatar: avatar}, err
 }
 
+func (s *Service) Preferences(u model.User) (model.Preferences, error) {
+	return s.db.Preferences(u.ID)
+}
+
+func (s *Service) UpdatePreferences(u model.User, changes model.PreferenceChanges) (model.Preferences, error) {
+	return s.db.UpdatePreferences(u.ID, changes)
+}
+
 func (s *Service) Accounts(u model.User) ([]model.DirectoryAccount, error) {
 	if !u.Admin {
 		return nil, ErrAdminRequired

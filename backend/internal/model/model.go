@@ -12,6 +12,32 @@ type User struct {
 	Avatar string `json:"avatar,omitempty"`
 }
 
+type Preferences struct {
+	Locale        string `json:"locale"`
+	Theme         string `json:"theme"`
+	WeekStart     int    `json:"weekStart"`
+	Notifications bool   `json:"notifications"`
+}
+
+func DefaultPreferences() Preferences {
+	return Preferences{Locale: "zh-CN", Theme: "brown", WeekStart: 0}
+}
+
+type PreferenceChanges struct {
+	Locale        *string `json:"locale"`
+	Theme         *string `json:"theme"`
+	WeekStart     *int    `json:"weekStart"`
+	Notifications *bool   `json:"notifications"`
+	Initialize    bool    `json:"initialize"`
+}
+
+func (c PreferenceChanges) Valid() bool {
+	return (c.Locale != nil || c.Theme != nil || c.WeekStart != nil || c.Notifications != nil) &&
+		(c.Locale == nil || *c.Locale == "zh-CN" || *c.Locale == "en") &&
+		(c.Theme == nil || slices.Contains([]string{"cream", "brown", "white", "black", "tomato", "dijon", "system", "monochrome"}, *c.Theme)) &&
+		(c.WeekStart == nil || *c.WeekStart == 0 || *c.WeekStart == 1)
+}
+
 type DirectoryAccount struct {
 	User
 	Blocked bool `json:"blocked,omitempty"`

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="brown">
+<html lang="zh-CN" data-theme="brown">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -12,7 +12,7 @@
     <title>Mynu</title>
     <script>
       try {
-        let theme = localStorage.getItem('mynu.theme')
+        let theme = localStorage.getItem('mynu.shellTheme') ?? localStorage.getItem('mynu.theme')
         if (theme === 'blue') theme = 'tomato'
         if (theme === 'green') theme = 'dijon'
         if (theme) document.documentElement.dataset.theme = theme
