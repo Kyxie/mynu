@@ -3,8 +3,7 @@
 node_modules
 **/node_modules
 frontend/dist
-docs/art/CodeNewRoman.zip
-docs/art/hanchanhuoheiti.otf
+docs
 photos
 backend/static
 *.log
