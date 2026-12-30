@@ -6,6 +6,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  RefreshCw,
   Shield,
   SunMoon,
   type LucideIcon,
@@ -303,6 +304,17 @@ export function Settings({
         >
           {title}
         </h1>
+        {!isSubpage && import.meta.env.PROD && (
+          <Button
+            size="icon"
+            variant="glass"
+            className="ml-auto"
+            aria-label={t.reloadApp}
+            onClick={() => window.location.reload()}
+          >
+            <RefreshCw size={20} aria-hidden />
+          </Button>
+        )}
       </header>
       {subpage ? (
         children

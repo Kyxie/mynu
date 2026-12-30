@@ -78,6 +78,10 @@ func Handler(app *service.Service, authentication *auth.Service, assets fs.FS, c
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
+		} else if r.URL.Path == "/sw.js" {
+			w.Header().Set("Cache-Control", "no-store")
+		} else if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			w.Header().Set("Cache-Control", "no-cache")
 		}
 		protected.ServeHTTP(w, r)
 	})

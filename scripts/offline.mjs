@@ -30,7 +30,9 @@ const onDemandAssets = new Set(assets.filter(asset => /^\\/assets\\/(?:hanchanhu
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const store = await caches.open(cache)
-    await store.addAll(assets.filter(asset => !onDemandAssets.has(asset)))
+    await store.addAll(assets.filter(asset => !onDemandAssets.has(asset)).map(asset =>
+      asset === '/' ? new Request(asset, { cache: 'reload' }) : asset
+    ))
     for (const asset of onDemandAssets) {
       const previous = await caches.match(asset)
       if (previous) await store.put(asset, previous).catch(() => {})
@@ -47,6 +49,12 @@ self.addEventListener('fetch', event => {
   const key = url.pathname
   if (url.origin !== self.location.origin || event.request.method !== 'GET' || !assets.includes(key)) return
   event.respondWith((async () => {
+    if (event.request.mode === 'navigate' && key === '/') {
+      const response = await fetch(event.request).catch(() => undefined)
+      if (response && response.status < 500) return response
+      const store = await caches.open(cache)
+      return await store.match(key) ?? response ?? Response.error()
+    }
     const store = await caches.open(cache)
     const hit = await store.match(key)
     if (hit) return hit
