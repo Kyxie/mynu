@@ -38,8 +38,8 @@ func readPhotoForm(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-func optionalJPEG(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
-	file, _, err := r.FormFile("photo")
+func optionalJPEG(w http.ResponseWriter, r *http.Request, field string) ([]byte, bool) {
+	file, _, err := r.FormFile(field)
 	if errors.Is(err, http.ErrMissingFile) {
 		return nil, true
 	}

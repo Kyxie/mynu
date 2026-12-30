@@ -38,7 +38,7 @@ The built-in ImageGen tool drew the smiling plate with the pot as a style refere
 
 ## Dish photo prompt
 
-Use the uploaded dish photo as the subject reference and the pot illustration above as the drawing reference. The following prompt is for future use. Cover photos are currently selected by the menu owner.
+The earlier illustration prompt below describes the original visual direction. The current AI cover prompt in [cover.go](../../backend/internal/service/cover.go) uses the dish photo and plate as optional references and draws only the food, which the app displays on the selected plate.
 
 > Draw the food in the supplied photograph as a standalone hand-drawn illustration. Preserve its actual ingredients, portions, arrangement, serving vessel, viewing angle, dominant colors and direction of light. Keep the visible details that make this particular homemade dish recognizable. Exclude the surrounding table, people and unrelated props. Do not add ingredients, garnishes, steam or cookware absent from the photograph.
 >
@@ -51,3 +51,7 @@ Use the uploaded dish photo as the subject reference and the pot illustration ab
 [Transparent WebP plate assets](../../frontend/public/plates)
 
 Built-in ImageGen drew the six empty plates in a three-column sheet. The prompt requested evenly spaced, overhead, textured ceramics with empty centers and a transparent background. The designs are terracotta dots, midnight blue speckles, green vines on ivory, cherries and tulips on blush clay, buttercream with ochre and sage speckles, and a cobalt-lined porcelain flower. The sheet was cropped into individual 480-pixel transparent assets for the editor and menu.
+
+Built-in ImageGen drew four more plates in a two-by-two sheet. The prompt requested straight-down transparent cutouts of matte glazed stoneware with hand-painted details. The four designs are ivory porcelain with pale blue petals, ivory with large wine-red polka dots, ivory with dense navy radial stripes, and a scalloped orange blossom dish with olive accents. The individual WebP assets retain transparent backgrounds.
+
+Built-in ImageGen drew the next 16 designs across three sheets of textured, empty dishes. The prompt specified overhead views for the indigo splatter, yellow wildflowers, amber glaze, gold gingham, red loop scallop, pink heart, fluted ivory, wood, beaded silver, pink blossom, handled stoneware, blue oval platter, red ribbons, blue scallops with an olive ring, blue checkerboard, and confetti scallop. The individual assets are 480-pixel transparent WebP cutouts ordered after the cobalt flower plate.

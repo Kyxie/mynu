@@ -11,10 +11,13 @@ import (
 )
 
 type Config struct {
-	AdminEmail string
-	Origin     string
-	Secure     bool
-	SendMail   auth.Mailer
+	AdminEmail      string
+	Origin          string
+	Secure          bool
+	SendMail        auth.Mailer
+	ImageAPIBaseURL string
+	ImageAPIKey     string
+	ImageModel      string
 }
 
 func ReadConfig() (Config, error) {
@@ -35,5 +38,8 @@ func ReadConfig() (Config, error) {
 		return c, errors.New("RESEND_API_KEY and MYNU_MAIL_FROM are required")
 	}
 	c.SendMail = auth.ResendMailer("https://api.resend.com/emails", key, from)
+	c.ImageAPIBaseURL = strings.TrimSpace(os.Getenv("MYNU_IMAGE_API_BASE_URL"))
+	c.ImageAPIKey = strings.TrimSpace(os.Getenv("MYNU_IMAGE_API_KEY"))
+	c.ImageModel = strings.TrimSpace(os.Getenv("MYNU_IMAGE_MODEL"))
 	return c, nil
 }

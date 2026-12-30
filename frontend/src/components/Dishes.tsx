@@ -4,11 +4,13 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Crop,
   Ellipsis,
   ImagePlus,
   Pencil,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
@@ -50,7 +52,12 @@ export function DishGrid({
           disabled={selected.includes(dish.id)}
           onClick={() => choose(dish)}
         >
-          <DishArtwork cover={dishCover(dish)} shape={dish.shape} plate={dish.plate} />
+          <DishArtwork
+            cover={dishCover(dish)}
+            shape={dish.shape}
+            plate={dish.plate}
+            crop={dish.crop}
+          />
           <span>{dish.name}</span>
           {selected.includes(dish.id) && (
             <Check className="absolute top-2 right-2 rounded-full bg-primary p-1 text-background" />
@@ -237,6 +244,8 @@ export function DishEditor({
   save,
   close,
   addCover,
+  adjustCover,
+  generateCover,
   addNotes,
   busy,
   message,
@@ -248,6 +257,8 @@ export function DishEditor({
   save: () => void
   close: () => void
   addCover: () => void
+  adjustCover: () => void
+  generateCover: () => void
   addNotes: () => void
   busy: boolean
   message: ReactNode
@@ -289,18 +300,41 @@ export function DishEditor({
         />
       </label>
       <div className="dish-preview">
-        <DishArtwork cover={draft.cover?.url} shape={shape} plate={plate} />
+        <DishArtwork cover={draft.cover?.url} shape={shape} plate={plate} crop={draft.crop} />
+        <Button
+          className="dish-generate"
+          variant="glass"
+          size="icon"
+          aria-label={t.generateCover}
+          disabled={busy || !draft.name.trim()}
+          onClick={generateCover}
+        >
+          <Sparkles size={20} />
+        </Button>
         <div className="dish-preview-actions">
           {draft.cover && (
-            <Button
-              variant="glass"
-              size="icon"
-              aria-label={t.removeCover}
-              disabled={busy}
-              onClick={() => update({ cover: undefined })}
-            >
-              <X size={19} />
-            </Button>
+            <>
+              <Button
+                variant="glass"
+                size="icon"
+                aria-label={t.adjustPhoto}
+                disabled={busy}
+                onClick={adjustCover}
+              >
+                <Crop size={19} />
+              </Button>
+              <Button
+                variant="glass"
+                size="icon"
+                aria-label={t.removeCover}
+                disabled={busy}
+                onClick={() =>
+                  update({ cover: undefined, source: undefined, crop: undefined, generated: false })
+                }
+              >
+                <X size={19} />
+              </Button>
+            </>
           )}
           <Button
             variant="glass"
@@ -483,7 +517,12 @@ export function DishDetail({
         )}
       </div>
       <div className="dish-preview">
-        <DishArtwork cover={dishCover(dish)} shape={dish.shape} plate={dish.plate} />
+        <DishArtwork
+          cover={dishCover(dish)}
+          shape={dish.shape}
+          plate={dish.plate}
+          crop={dish.crop}
+        />
       </div>
       {[
         { title: t.dishTags, values: dish.tags },
@@ -610,6 +649,7 @@ export function MealEditor({
   locale,
   update,
   addPhoto,
+  adjustPhoto,
   save,
   remove,
   busy,
@@ -620,6 +660,7 @@ export function MealEditor({
   locale: Locale
   update: (value: Partial<MealDraft>) => void
   addPhoto: () => void
+  adjustPhoto: () => void
   save: () => void
   remove?: () => void
   busy: boolean
@@ -668,15 +709,26 @@ export function MealEditor({
               <ImagePlus size={20} />
             </Button>
             {draft.image && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t.discardPhoto}
-                disabled={busy}
-                onClick={() => update({ image: undefined })}
-              >
-                <X size={19} />
-              </Button>
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t.adjustPhoto}
+                  disabled={busy}
+                  onClick={adjustPhoto}
+                >
+                  <Crop size={19} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t.discardPhoto}
+                  disabled={busy}
+                  onClick={() => update({ image: undefined })}
+                >
+                  <X size={19} />
+                </Button>
+              </>
             )}
           </div>
         </div>

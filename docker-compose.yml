@@ -10,6 +10,9 @@ services:
       MYNU_ADMIN_EMAIL: ${MYNU_ADMIN_EMAIL:-}
       MYNU_MAIL_FROM: ${MYNU_MAIL_FROM:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MYNU_IMAGE_API_BASE_URL: ${MYNU_IMAGE_API_BASE_URL:-}
+      MYNU_IMAGE_API_KEY: ${MYNU_IMAGE_API_KEY:-}
+      MYNU_IMAGE_MODEL: ${MYNU_IMAGE_MODEL:-}
     volumes:
       - data:/data
       - ${MYNU_PHOTOS:-./photos}:/photos

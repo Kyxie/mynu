@@ -14,12 +14,14 @@ import (
 )
 
 type controller struct {
-	app  *service.Service
-	auth *auth.Service
+	app    *service.Service
+	auth   *auth.Service
+	assets fs.FS
+	cover  *service.CoverGenerator
 }
 
-func Handler(app *service.Service, authentication *auth.Service, assets fs.FS) http.Handler {
-	s := controller{app: app, auth: authentication}
+func Handler(app *service.Service, authentication *auth.Service, assets fs.FS, cover *service.CoverGenerator) http.Handler {
+	s := controller{app: app, auth: authentication, assets: assets, cover: cover}
 	// The scratch image has no system MIME database.
 	mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	mime.AddExtensionType(".woff", "font/woff")
@@ -54,6 +56,7 @@ func Handler(app *service.Service, authentication *auth.Service, assets fs.FS) h
 	mux.HandleFunc("POST /api/menus/{menu}/invitations/revoke", s.authenticated(s.revokeMenuInvitation))
 	mux.HandleFunc("GET /api/menus/{menu}", s.authenticated(s.menu))
 	mux.HandleFunc("POST /api/menus/{menu}/dishes", s.authenticated(s.addDish))
+	mux.HandleFunc("POST /api/menus/{menu}/dish-cover", s.authenticated(s.generateCover))
 	mux.HandleFunc("PATCH /api/menus/{menu}/dishes/{id}", s.authenticated(s.editDish))
 	mux.HandleFunc("DELETE /api/menus/{menu}/dishes/{id}", s.authenticated(s.deleteDish))
 	mux.HandleFunc("PUT /api/menus/{menu}/meals/{date}/{slot}/{id}", s.authenticated(s.changeMeal(service.AddMeal)))

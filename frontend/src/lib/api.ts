@@ -7,12 +7,12 @@ export class RequestError extends Error {
   }
 }
 
-export async function request<T = void>(
+async function send(
   path: string,
   method = 'GET',
   body?: FormData | Record<string, string>,
   signal?: AbortSignal,
-): Promise<T> {
+): Promise<Response> {
   const json = body && !(body instanceof FormData)
   const result = await fetch('/api/' + path, {
     method,
@@ -21,5 +21,19 @@ export async function request<T = void>(
     signal,
   })
   if (!result.ok) throw new RequestError(result.status, (await result.text()).trim())
+  return result
+}
+
+export async function request<T = void>(
+  path: string,
+  method = 'GET',
+  body?: FormData | Record<string, string>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const result = await send(path, method, body, signal)
   return result.status === 204 || result.status === 202 ? (undefined as T) : result.json()
+}
+
+export async function requestImage(path: string, form: FormData, signal: AbortSignal) {
+  return (await send(path, 'POST', form, signal)).blob()
 }

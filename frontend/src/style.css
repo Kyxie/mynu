@@ -803,8 +803,29 @@ main {
   width: 78%;
   aspect-ratio: 1;
 }
-.dish-artwork[data-plate='cobalt'] .dish-food {
+.dish-artwork:is(
+    [data-plate='cobalt'],
+    [data-plate='red-loop-scallop'],
+    [data-plate='ivory-fluted'],
+    [data-plate='pink-blossom'],
+    [data-plate='confetti-scallop']
+  )
+  .dish-food {
   width: 72%;
+}
+.dish-artwork:is(
+    [data-plate='pink-heart'],
+    [data-plate='handled-stoneware'],
+    [data-plate='blue-checker']
+  )
+  .dish-food {
+  width: 64%;
+}
+.dish-artwork[data-plate='pink-heart'] .dish-food {
+  translate: 0 -7%;
+}
+.dish-artwork[data-plate='blue-oval'] .dish-food {
+  width: 44%;
 }
 .dish-editor-sheet {
   height: 100dvh;
@@ -881,6 +902,52 @@ main {
 }
 .dish-preview-actions button {
   background: var(--theme-surface);
+}
+.dish-generate {
+  position: absolute;
+  z-index: 2;
+  bottom: 0;
+  left: 0;
+  background: var(--theme-surface);
+}
+.crop-editor,
+.cover-preview {
+  display: grid;
+  gap: 15px;
+  padding-bottom: 8px;
+}
+.crop-surface {
+  width: min(100%, 390px, 58dvh);
+  aspect-ratio: 1;
+  overflow: hidden;
+  margin: 0 auto;
+  border-radius: 16px;
+  background: var(--theme-inset);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.crop-surface:active {
+  cursor: grabbing;
+}
+.crop-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.crop-controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.crop-controls input[type='range'] {
+  width: 100%;
+  padding: 0;
+  accent-color: var(--color-primary);
+}
+.cover-preview .dish-preview {
+  width: min(78%, 320px);
 }
 .dish-field {
   display: grid;

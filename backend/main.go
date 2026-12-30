@@ -21,6 +21,10 @@ type Store struct {
 }
 
 func Open(dataDir, photoDir string, config Config) (*Store, error) {
+	cover, err := service.NewCoverGenerator(config.ImageAPIBaseURL, config.ImageAPIKey, config.ImageModel)
+	if err != nil {
+		return nil, err
+	}
 	for _, dir := range []string{dataDir, photoDir} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return nil, err
@@ -49,7 +53,7 @@ func Open(dataDir, photoDir string, config Config) (*Store, error) {
 		database.Close()
 		return nil, err
 	}
-	return &Store{db: database, handler: httpapi.Handler(app, authentication, assets)}, nil
+	return &Store{db: database, handler: httpapi.Handler(app, authentication, assets, cover)}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }

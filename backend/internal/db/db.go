@@ -53,13 +53,18 @@ CREATE TABLE IF NOT EXISTS meal_details (
 	PRIMARY KEY (menu_id, date, slot, dish),
 	FOREIGN KEY (menu_id, date, slot, dish) REFERENCES meals(menu_id, date, slot, dish) ON DELETE CASCADE
 );
-CREATE VIEW IF NOT EXISTS menu_photos AS
+DROP VIEW IF EXISTS menu_photos;
+CREATE VIEW menu_photos AS
 	SELECT d.menu_id, d.id AS dish, COALESCE(p.cover_id, d.id) AS photo_id, 0 AS private
 		FROM dishes d LEFT JOIN dish_details p ON p.dish_id = d.id
 	UNION ALL
 	SELECT d.menu_id, d.id, a.value, 0
 		FROM dishes d JOIN dish_details p ON p.dish_id = d.id
 		JOIN json_each(p.details, '$.notePhotos') a
+	UNION ALL
+	SELECT d.menu_id, d.id, json_extract(p.details, '$.sourcePhoto'), 1
+		FROM dishes d JOIN dish_details p ON p.dish_id = d.id
+		WHERE json_type(p.details, '$.sourcePhoto') = 'text'
 	UNION ALL
 	SELECT menu_id, dish, photo_id, 1 FROM meal_details;
 CREATE TABLE IF NOT EXISTS links (
@@ -113,8 +118,15 @@ func Open(dataDir string) (*DB, error) {
 }
 
 func (d *DB) Init() error {
-	_, err := d.Exec(schema)
-	return err
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(schema); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (d *DB) Begin() (Tx, error) {

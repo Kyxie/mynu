@@ -20,13 +20,24 @@ Open the profile card in Settings to change your name or avatar, sign out, or de
 
 ## Dishes and meals
 
-Add a dish by entering its name in the editor. Choose a plate and photo shape, set an optional cover, and add tags, ingredients, and notes with up to six photos. The menu shows each dish on its plate. Filter the menu by tag or search dish names, tags, and ingredients.
+Add a dish by entering its name in the editor. Choose a plate and photo shape, set an optional cover, and add tags, ingredients, and notes with up to six photos. After adding a cover or meal photo, drag to reframe, pinch to zoom, or use the zoom slider. A dish cover keeps its original image and stores the crop separately so it can be adjusted later. The menu shows each dish on its plate. Filter the menu by tag or search dish names, tags, and ingredients.
 
 Open a dish and choose a day and meal slot to add it to the calendar. Future entries show as planned and become eaten on their device-local calendar date. An owner can mark a plan as eaten early. Each meal entry can have its own optional photo. The calendar shows that meal's photo, and the dish cover stays on the menu and dish detail. Shared menu members can see dish details, covers, and note photos. Calendar entries and meal photos are visible to the owner.
 
+## AI dish covers
+
+Set the following variables in `.env` for an OpenAI-compatible Images API. Leave all three empty to keep generation disabled.
+
+| Variable                  | Value                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------ |
+| `MYNU_IMAGE_API_BASE_URL` | The provider's HTTPS API base URL, including its version prefix when required. |
+| `MYNU_IMAGE_API_KEY`      | The server-side API key.                                                       |
+| `MYNU_IMAGE_MODEL`        | The provider's image model identifier.                                         |
+
+Generate a cover from the dish editor and accept the preview before saving. With a dish photo, the server sends that original photo and the selected plate as references to `POST /images/edits`. Without a dish photo, it sends a text prompt to `POST /images/generations`. Both prompts include the name, tags, ingredients, text notes, shape, plate description, and Mynu's drawing style. The provider must return the generated image as `data[0].b64_json`. Set a reverse proxy response timeout of at least 125 seconds for `POST /api/menus/{menu}/dish-cover` if the proxy imposes a timeout.
+
 ## Planned features
 
-- **Dish illustrations.** Turn a selected photo into a hand-drawn dish cover. Use the photo for the subject and the [pot artwork and dish prompt](docs/art/README.md#dish-photo-prompt) for the drawing style. The model and processing location are open decisions.
 - **Dish requests.** Let a shared-menu member request a dish and let the menu owner schedule it.
 - **App icons.** The browser favicon and PWA installation icons are pending new artwork.
 

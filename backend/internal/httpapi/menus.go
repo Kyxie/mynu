@@ -88,11 +88,16 @@ func (s *controller) saveDish(w http.ResponseWriter, r *http.Request, u model.Us
 		change.Details = &details
 	}
 	var ok bool
-	change.Photo, ok = optionalJPEG(w, r)
+	change.Photo, ok = optionalJPEG(w, r, "photo")
 	if !ok {
 		return
 	}
 	change.RemovePhoto = r.PostFormValue("removePhoto") == "1"
+	change.SourcePhoto, ok = optionalJPEG(w, r, "sourcePhoto")
+	if !ok {
+		return
+	}
+	change.KeepSource = r.PostFormValue("keepSource") == "1"
 	notes := r.MultipartForm.File["notePhoto"]
 	if len(notes) > service.MaxNotePhotos {
 		writeError(w, service.ErrInvalidDish)
@@ -143,7 +148,7 @@ func (s *controller) changeMeal(kind service.ChangeKind) func(http.ResponseWrite
 			}
 			defer r.MultipartForm.RemoveAll()
 			var ok bool
-			change.Photo, ok = optionalJPEG(w, r)
+			change.Photo, ok = optionalJPEG(w, r, "photo")
 			if !ok {
 				return
 			}

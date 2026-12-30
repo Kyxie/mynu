@@ -1,9 +1,37 @@
 export const slots = ['breakfast', 'lunch', 'dinner', 'snack'] as const
 export type Slot = (typeof slots)[number]
 export const shapes = ['circle', 'flower', 'diamond', 'scallop', 'hexagon', 'rounded'] as const
-export const plates = ['terracotta', 'midnight', 'vine', 'cherry', 'butter', 'cobalt'] as const
+export const plates = [
+  'terracotta',
+  'blue-petal',
+  'red-dot',
+  'navy-stripe',
+  'orange-flower',
+  'midnight',
+  'vine',
+  'cherry',
+  'butter',
+  'cobalt',
+  'indigo-splatter',
+  'yellow-wildflowers',
+  'amber-glaze',
+  'gold-gingham',
+  'red-loop-scallop',
+  'pink-heart',
+  'ivory-fluted',
+  'wood-grain',
+  'silver-beaded',
+  'pink-blossom',
+  'handled-stoneware',
+  'blue-oval',
+  'red-ribbon',
+  'blue-olive',
+  'blue-checker',
+  'confetti-scallop',
+] as const
 export type DishShape = (typeof shapes)[number]
 export type Plate = (typeof plates)[number]
+export type PhotoCrop = { x: number; y: number; zoom: number; aspect: number }
 export type DishDetails = {
   shape: DishShape
   plate: Plate
@@ -11,6 +39,9 @@ export type DishDetails = {
   ingredients: string[]
   notes: string
   notePhotos: string[]
+  crop?: PhotoCrop
+  generated?: boolean
+  sourcePhoto?: string
 }
 export type Dish = Partial<DishDetails> & { id: string; name: string; cover?: string }
 export type Meal = { date: string; slot: Slot; dish: string; eaten?: boolean; photo?: string }
@@ -30,15 +61,17 @@ export function mealEaten(meal: Meal, today: string) {
 }
 
 export type PhotoDraft = { url: string; blob?: Blob; id?: string }
-export type DishDraft = Omit<DishDetails, 'notePhotos'> & {
+export type DishDraft = Omit<DishDetails, 'notePhotos' | 'sourcePhoto'> & {
   name: string
   cover?: PhotoDraft
+  source?: PhotoDraft
   attachments: PhotoDraft[]
 }
 export type MealDraft = Meal & { image?: PhotoDraft }
 
 export function dishDraft(dish?: Dish): DishDraft {
-  const cover = dish && dishCover(dish)
+  const coverUrl = dish && dishCover(dish)
+  const cover = coverUrl ? { url: coverUrl } : undefined
   return {
     name: dish?.name ?? '',
     shape: dish?.shape ?? 'circle',
@@ -46,8 +79,53 @@ export function dishDraft(dish?: Dish): DishDraft {
     tags: dish?.tags ?? [],
     ingredients: dish?.ingredients ?? [],
     notes: dish?.notes ?? '',
-    cover: cover ? { url: cover } : undefined,
+    cover,
+    source: dish?.generated
+      ? dish.sourcePhoto
+        ? { url: photoUrl(dish.sourcePhoto) }
+        : undefined
+      : cover,
+    crop: dish?.crop,
+    generated: dish?.generated,
     attachments: (dish?.notePhotos ?? []).map((id) => ({ id, url: photoUrl(id) })),
+  }
+}
+
+export function dishDetails(draft: DishDraft): DishDetails {
+  const { shape, plate, tags, ingredients, notes, crop, generated, attachments } = draft
+  return {
+    shape,
+    plate,
+    tags,
+    ingredients,
+    notes,
+    crop,
+    generated,
+    notePhotos: attachments.flatMap(({ id }) => (id ? [id] : [])),
+  }
+}
+
+export function cropFrame(crop: PhotoCrop) {
+  const width = crop.zoom * Math.max(1, crop.aspect)
+  const height = crop.zoom * Math.max(1, 1 / crop.aspect)
+  return { width, height, x: (1 - width) / 2 + crop.x, y: (1 - height) / 2 + crop.y }
+}
+
+export function transformCrop(
+  crop: PhotoCrop,
+  zoom: number,
+  from: { x: number; y: number } = { x: 0, y: 0 },
+  to = from,
+): PhotoCrop {
+  const nextZoom = Math.max(1, Math.min(8, zoom))
+  const ratio = nextZoom / crop.zoom
+  const maxX = (nextZoom * Math.max(1, crop.aspect) - 1) / 2
+  const maxY = (nextZoom * Math.max(1, 1 / crop.aspect) - 1) / 2
+  return {
+    aspect: crop.aspect,
+    zoom: nextZoom,
+    x: maxX ? Math.max(-maxX, Math.min(maxX, to.x - (from.x - crop.x) * ratio)) : 0,
+    y: maxY ? Math.max(-maxY, Math.min(maxY, to.y - (from.y - crop.y) * ratio)) : 0,
   }
 }
 
@@ -61,6 +139,23 @@ function encodePhoto(canvas: HTMLCanvasElement) {
       0.87,
     ),
   )
+}
+
+export async function renderPhotoCrop(url: string, crop: PhotoCrop) {
+  const image = new Image()
+  image.src = url
+  await image.decode()
+  const size = Math.min(
+    maxPhotoSize,
+    Math.max(1, Math.floor(Math.min(image.naturalWidth, image.naturalHeight) / crop.zoom)),
+  )
+  const { width, height, x, y } = cropFrame(crop)
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Photo canvas unavailable')
+  ctx.drawImage(image, x * size, y * size, width * size, height * size)
+  return encodePhoto(canvas)
 }
 
 // Re-encode locally to limit upload size and discard location metadata.

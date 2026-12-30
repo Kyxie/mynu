@@ -25,12 +25,22 @@ type Dish struct {
 }
 
 type DishDetails struct {
-	Shape       string   `json:"shape,omitempty"`
-	Plate       string   `json:"plate,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
-	Ingredients []string `json:"ingredients,omitempty"`
-	Notes       string   `json:"notes,omitempty"`
-	NotePhotos  []string `json:"notePhotos,omitempty"`
+	Shape       string     `json:"shape,omitempty"`
+	Plate       string     `json:"plate,omitempty"`
+	Tags        []string   `json:"tags,omitempty"`
+	Ingredients []string   `json:"ingredients,omitempty"`
+	Notes       string     `json:"notes,omitempty"`
+	NotePhotos  []string   `json:"notePhotos,omitempty"`
+	Crop        *PhotoCrop `json:"crop,omitempty"`
+	Generated   bool       `json:"generated,omitempty"`
+	SourcePhoto string     `json:"sourcePhoto,omitempty"`
+}
+
+type PhotoCrop struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Zoom   float64 `json:"zoom"`
+	Aspect float64 `json:"aspect"`
 }
 
 type Meal struct {

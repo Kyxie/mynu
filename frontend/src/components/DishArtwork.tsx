@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { DishShape, Plate } from '@/lib/menu'
+import { cropFrame, type DishShape, type PhotoCrop, type Plate } from '@/lib/menu'
 
 const outlines: Record<DishShape, string> = {
   circle: 'M50 2a48 48 0 1 1 0 96 48 48 0 1 1 0-96Z',
@@ -10,7 +10,7 @@ const outlines: Record<DishShape, string> = {
   scallop:
     'M50 3c6 0 9 7 14 8s12-2 16 1c5 3 4 10 8 14 4 4 11 4 12 10 1 5-4 10-4 14s5 9 4 14c-1 6-8 6-12 10-4 4-3 11-8 14-4 3-11 0-16 1s-8 8-14 8-9-7-14-8-12 2-16-1c-5-3-4-10-8-14C8 70 1 70 0 64c-1-5 4-10 4-14s-5-9-4-14c1-6 8-6 12-10 4-4 3-11 8-14 4-3 11 0 16-1s8-8 14-8Z',
   hexagon: 'M43 5q7-4 14 0l32 19q5 3 5 9v34q0 6-5 9L57 95q-7 4-14 0L11 76q-5-3-5-9V33q0-6 5-9Z',
-  rounded: 'M5 28Q5 14 19 14H81Q95 14 95 28V72Q95 86 81 86H19Q5 86 5 72Z',
+  rounded: 'M50 2C87 2 98 13 98 50S87 98 50 98 2 87 2 50 13 2 50 2Z',
 }
 
 export function ShapeIcon({ shape }: { shape: DishShape }) {
@@ -29,31 +29,50 @@ export function DishArtwork({
   cover,
   shape = 'circle',
   plate = 'terracotta',
+  crop,
 }: {
   cover?: string
   shape?: DishShape
   plate?: Plate
+  crop?: PhotoCrop
 }) {
-  const clip = useId()
   return (
     <div className="dish-artwork" data-plate={plate}>
       <img src={plateUrl(plate)} alt="" draggable={false} />
-      {cover && (
-        <svg className="dish-food" viewBox="0 0 100 100" aria-hidden="true">
-          <defs>
-            <clipPath id={clip}>
-              <path d={outlines[shape]} />
-            </clipPath>
-          </defs>
-          <image
-            href={cover}
-            width="100"
-            height="100"
-            preserveAspectRatio="xMidYMid slice"
-            clipPath={`url(#${clip})`}
-          />
-        </svg>
-      )}
+      {cover && <PhotoFrame url={cover} shape={shape} crop={crop} className="dish-food" />}
     </div>
+  )
+}
+
+export function PhotoFrame({
+  url,
+  shape,
+  crop,
+  className,
+}: {
+  url: string
+  shape?: DishShape
+  crop?: PhotoCrop
+  className?: string
+}) {
+  const clip = useId()
+  const frame = crop ? cropFrame(crop) : { width: 1, height: 1, x: 0, y: 0 }
+  return (
+    <svg className={className} viewBox="0 0 100 100" aria-hidden="true">
+      <defs>
+        <clipPath id={clip}>
+          {shape ? <path d={outlines[shape]} /> : <rect width="100" height="100" />}
+        </clipPath>
+      </defs>
+      <image
+        href={url}
+        width={frame.width * 100}
+        height={frame.height * 100}
+        x={frame.x * 100}
+        y={frame.y * 100}
+        preserveAspectRatio="xMidYMid slice"
+        clipPath={`url(#${clip})`}
+      />
+    </svg>
   )
 }

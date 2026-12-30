@@ -88,6 +88,18 @@ func TestDishDetailsAndMealPhotos(t *testing.T) {
 	if got := call(t, h, "GET", "/api/photos/"+edited.Cover, nil, admin, 200).Body.Bytes(); !bytes.Equal(got, coverBytes) {
 		t.Fatal("cover photo does not match the upload")
 	}
+	coverDetails := `{"shape":"rounded","plate":"red-dot","generated":true,"crop":{"x":0.3,"y":0,"zoom":2,"aspect":1},"notePhotos":["` + created.NotePhotos[0] + `"]}`
+	generated := decode[model.Menu](t, post("PATCH", dishPath, map[string]string{
+		"name": "Tomato soup", "keepSource": "1", "details": coverDetails,
+	}, map[string][]byte{"photo": jpegOfWidth(24)}, 200)).Dishes[0]
+	if generated.Crop == nil || generated.Crop.Zoom != 2 || generated.SourcePhoto != edited.Cover ||
+		generated.Cover == edited.Cover || !generated.Generated {
+		t.Fatalf("generation or crop did not retain the original photo: %+v", generated)
+	}
+	if got := call(t, h, "GET", "/api/photos/"+generated.SourcePhoto, nil, admin, 200).Body.Bytes(); !bytes.Equal(got, coverBytes) {
+		t.Fatal("original cover changed")
+	}
+	call(t, h, "POST", prefix+"/dish-cover", nil, admin, 503)
 	post("PATCH", dishPath, map[string]string{"name": "Soup", "details": `{"notePhotos":["` + mealPhoto + `"]}`}, nil, 400)
 	call(t, h, "DELETE", firstMeal, nil, admin, 200)
 	call(t, h, "DELETE", secondMeal, nil, admin, 200)

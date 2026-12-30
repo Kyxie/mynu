@@ -93,6 +93,11 @@ func (q Queries) Menu(id string, includeMeals bool) (model.Menu, error) {
 		return data, err
 	}
 	data.Dishes, err = collect(rows, func(r *sql.Rows, d *model.Dish) error { return scanDish(r, d) })
+	if !includeMeals {
+		for i := range data.Dishes {
+			data.Dishes[i].SourcePhoto = ""
+		}
+	}
 	if err != nil || !includeMeals {
 		return data, err
 	}

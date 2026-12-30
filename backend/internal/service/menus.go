@@ -132,6 +132,8 @@ type MenuChange struct {
 	Details     *model.DishDetails
 	Photo       []byte
 	RemovePhoto bool
+	SourcePhoto []byte
+	KeepSource  bool
 	NotePhotos  [][]byte
 	Meal        model.Meal
 	Eaten       *bool
@@ -200,7 +202,7 @@ func (s *Service) ChangeMenu(id, owner string, change MenuChange) (model.Menu, e
 			return model.Menu{}, ErrDishInUse
 		}
 		if err == nil {
-			retired = append(dish.NotePhotos, dish.Cover)
+			retired = append(dish.NotePhotos, dish.Cover, dish.SourcePhoto)
 			err = tx.DeleteDish(dish.ID)
 		}
 	case AddMeal:

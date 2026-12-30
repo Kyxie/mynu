@@ -17,7 +17,8 @@ import { Drawer, DrawerContent, DrawerTitle } from './components/ui/drawer'
 import { Calendar } from './components/Calendar'
 import { DishDetail, DishEditor, DishGrid, MealEditor, MenuDishes } from './components/Dishes'
 import { PhotoCamera } from './components/PhotoCamera'
-import { PhotoPicker, EmptyMenu } from './components/Photos'
+import { PhotoCropEditor } from './components/PhotoCrop'
+import { PhotoPicker, EmptyMenu, GeneratedCover, type CoverPreview } from './components/Photos'
 import { Settings } from './components/Settings'
 import { Account } from './components/Account'
 import { AccountSettings } from './components/AccountSettings'
@@ -25,7 +26,7 @@ import { AdminSettings } from './components/AdminSettings'
 import { AdminUsers } from './components/AdminUsers'
 import { ManageMenu } from './components/ManageMenu'
 import { avatarUrl, type AccessResult, type MenuInfo, type User } from './lib/account'
-import { RequestError, request } from './lib/api'
+import { RequestError, request, requestImage } from './lib/api'
 import { currentAccount, signOut } from './auth/client'
 import type { UsedLoginCode } from './auth/useLoginCode'
 import { calendarDate, dateKey } from './lib/dates'
@@ -38,17 +39,20 @@ import {
 } from './lib/preferences'
 import {
   dishDraft,
+  dishDetails,
   preparePhoto,
   photoUrl,
+  renderPhotoCrop,
   type Menu,
   type Slot,
   type Dish,
   type DishDraft,
   type Meal,
   type MealDraft,
+  type PhotoCrop,
 } from './lib/menu'
 
-type Panel = 'picker' | 'camera' | 'choose' | 'edit' | 'detail' | 'meal'
+type Panel = 'picker' | 'camera' | 'crop' | 'generate' | 'choose' | 'edit' | 'detail' | 'meal'
 type PhotoDestination = 'cover' | 'meal'
 type SettingsPage =
   | '#settings'
@@ -233,6 +237,7 @@ function Workspace({
   const [dishId, setDishId] = useState<string>()
   const [detailDay, setDetailDay] = useState(today)
   const [editor, setEditor] = useState<DishDraft>()
+  const [coverPreview, setCoverPreview] = useState<CoverPreview>()
   const [slot, setSlot] = useState<Slot>()
   const [createMeal, setCreateMeal] = useState<Pick<Meal, 'date' | 'slot'>>()
   const [record, setRecord] = useState<MealDraft>()
@@ -245,6 +250,7 @@ function Workspace({
   const noteLibrary = useRef<HTMLInputElement>(null)
   const photoDestination = useRef<PhotoDestination>('cover')
   const photoUrls = useRef(new Set<string>())
+  const generation = useRef<AbortController | undefined>(undefined)
   const avatar = useRef<HTMLButtonElement>(null)
   const menuScroll = useRef<number | null>(null)
   const loading = useRef<AbortController | null>(null)
@@ -253,7 +259,10 @@ function Workspace({
 
   useEffect(() => {
     const urls = photoUrls.current
-    return () => urls.forEach((url) => URL.revokeObjectURL(url))
+    return () => {
+      generation.current?.abort()
+      urls.forEach((url) => URL.revokeObjectURL(url))
+    }
   }, [])
 
   useLayoutEffect(() => {
@@ -398,6 +407,8 @@ function Workspace({
   }, [load])
 
   function discardDrafts() {
+    generation.current?.abort()
+    setCoverPreview(undefined)
     photoUrls.current.forEach((url) => URL.revokeObjectURL(url))
     photoUrls.current.clear()
     setEditor(undefined)
@@ -426,7 +437,8 @@ function Workspace({
 
   function dismiss() {
     if (busy) return
-    if (panel === 'camera' || panel === 'picker') backFromPhotos()
+    if (panel === 'camera' || panel === 'picker' || panel === 'crop') backFromPhotos()
+    else if (panel === 'generate') closeGeneratedCover()
     else if ((panel === 'edit' && detailDish) || (panel === 'meal' && recordFromDetail))
       backToDetail()
     else close()
@@ -464,9 +476,72 @@ function Workspace({
     if (photoDestination.current === 'meal' && record) {
       setRecord({ ...record, image, eaten: true })
     } else if (editor) {
-      setEditor({ ...editor, cover: image })
+      setEditor({ ...editor, cover: image, source: image, crop: undefined, generated: false })
     }
-    backFromPhotos()
+    setError(undefined)
+    open('crop')
+  }
+
+  function adjustPhoto(destination: PhotoDestination) {
+    photoDestination.current = destination
+    setError(undefined)
+    open('crop')
+  }
+
+  async function applyCrop(crop: PhotoCrop) {
+    if (busy) return
+    if (photoDestination.current === 'cover' && editor) {
+      setEditor({ ...editor, crop })
+      backFromPhotos()
+    } else if (record?.image) {
+      setBusy(true)
+      try {
+        const image = draftPhoto(await renderPhotoCrop(record.image.url, crop))
+        setRecord({ ...record, image })
+        backFromPhotos()
+      } catch {
+        setError('photoOpenFailed')
+      } finally {
+        setBusy(false)
+      }
+    }
+  }
+
+  async function generateCover() {
+    if (!endpoint || !editor?.name.trim() || generation.current) return
+    const controller = new AbortController()
+    generation.current = controller
+    setCoverPreview('loading')
+    setError(undefined)
+    open('generate')
+    try {
+      const form = new FormData()
+      const { shape, plate, tags, ingredients, notes } = editor
+      form.set('name', editor.name)
+      form.set('details', JSON.stringify({ shape, plate, tags, ingredients, notes }))
+      if (editor.source?.blob) form.set('photo', editor.source.blob, 'dish.jpg')
+      else if (editor.source && detailDish) form.set('dish', detailDish.id)
+      const photo = await requestImage(endpoint + '/dish-cover', form, controller.signal)
+      if (!controller.signal.aborted) setCoverPreview(draftPhoto(photo))
+    } catch (error) {
+      if (controller.signal.aborted) return
+      if (error instanceof RequestError && error.status === 401) expired()
+      else
+        setCoverPreview(
+          error instanceof RequestError && error.message === 'cover-not-configured'
+            ? 'unconfigured'
+            : 'failed',
+        )
+    } finally {
+      if (generation.current === controller) generation.current = undefined
+    }
+  }
+
+  function closeGeneratedCover() {
+    generation.current?.abort()
+    generation.current = undefined
+    setCoverPreview(undefined)
+    open('edit')
   }
 
   async function pick(files: FileList | null, notes = false) {
@@ -537,21 +612,15 @@ function Workspace({
     if (!endpoint || !editor || !editor.name.trim()) return
     void mutate(
       async () => {
-        const { name, cover, attachments, shape, plate, tags, ingredients, notes } = editor
+        const { name, cover, attachments, generated, source } = editor
         const form = new FormData()
         form.append('name', name)
-        form.append(
-          'details',
-          JSON.stringify({
-            shape,
-            plate,
-            tags,
-            ingredients,
-            notes,
-            notePhotos: attachments.flatMap(({ id }) => (id ? [id] : [])),
-          }),
-        )
+        form.append('details', JSON.stringify(dishDetails(editor)))
         if (cover?.blob) form.append('photo', cover.blob, 'dish.jpg')
+        if (cover?.blob && generated && source) {
+          if (source.blob) form.append('sourcePhoto', source.blob, 'dish-source.jpg')
+          else form.append('keepSource', '1')
+        }
         if (!cover && detailDish && detailDish.cover !== '') form.append('removePhoto', '1')
         for (const photo of attachments) {
           if (photo.blob) form.append('notePhoto', photo.blob, 'note.jpg')
@@ -593,6 +662,8 @@ function Workspace({
   const dishes = alpha
     ? menu.dishes.toSorted((a, b) => a.name.localeCompare(b.name, locale))
     : menu.dishes
+  const croppingMeal = panel === 'crop' && photoDestination.current === 'meal'
+  const cropTarget = croppingMeal ? record?.image : editor?.cover
   const message = error ? (
     <Alert className={panel ? undefined : 'app-alert'} variant="error">
       {t[error]}
@@ -846,6 +917,31 @@ function Workspace({
           {panel === 'camera' && (
             <PhotoCamera locale={locale} onCapture={acceptPhoto} importPhotos={importPhotos} />
           )}
+          {panel === 'crop' && cropTarget && (
+            <PhotoCropEditor
+              key={cropTarget.url}
+              url={cropTarget.url}
+              initial={croppingMeal ? undefined : editor?.crop}
+              shape={croppingMeal ? undefined : editor?.shape}
+              locale={locale}
+              busy={busy}
+              close={backFromPhotos}
+              save={(crop) => void applyCrop(crop)}
+            />
+          )}
+          {panel === 'generate' && editor && coverPreview && (
+            <GeneratedCover
+              draft={editor}
+              preview={coverPreview}
+              locale={locale}
+              close={closeGeneratedCover}
+              retry={() => void generateCover()}
+              accept={(cover) => {
+                setEditor({ ...editor, cover, generated: true, crop: undefined })
+                closeGeneratedCover()
+              }}
+            />
+          )}
           {panel === 'edit' && editor && (
             <DishEditor
               locale={locale}
@@ -853,6 +949,8 @@ function Workspace({
               editing={Boolean(detailDish)}
               update={(value) => setEditor({ ...editor, ...value })}
               addCover={() => choosePhoto('cover')}
+              adjustCover={() => adjustPhoto('cover')}
+              generateCover={() => void generateCover()}
               addNotes={() => noteLibrary.current?.click()}
               save={saveDish}
               busy={busy}
@@ -918,6 +1016,7 @@ function Workspace({
               busy={busy}
               update={(value) => setRecord({ ...record, ...value })}
               addPhoto={() => choosePhoto('meal')}
+              adjustPhoto={() => adjustPhoto('meal')}
               save={() => saveMeal()}
               remove={
                 menu.meals.some(
