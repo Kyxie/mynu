@@ -265,6 +265,7 @@ function Workspace({
   const [mobile] = useState(() => window.matchMedia('(hover: none) and (pointer: coarse)').matches)
   const library = useRef<HTMLInputElement>(null)
   const noteLibrary = useRef<HTMLInputElement>(null)
+  const panelOpener = useRef<HTMLElement | null>(null)
   const photoDestination = useRef<PhotoDestination>('cover')
   const photoUrls = useRef(new Set<string>())
   const generation = useRef<AbortController | undefined>(undefined)
@@ -953,6 +954,20 @@ function Workspace({
       />
       <Drawer open={!!panel} onOpenChange={(show) => !show && dismiss()} dismissible={!busy}>
         <DrawerContent
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            if (document.activeElement instanceof HTMLElement) {
+              panelOpener.current = document.activeElement
+            }
+            if (event.currentTarget instanceof HTMLElement) {
+              event.currentTarget.focus({ preventScroll: true })
+            }
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            panelOpener.current?.focus({ preventScroll: true })
+            panelOpener.current = null
+          }}
           className={
             panel === 'camera' ? 'camera-sheet' : panel === 'edit' ? 'dish-editor-sheet' : undefined
           }
