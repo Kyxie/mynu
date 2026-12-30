@@ -47,6 +47,7 @@ const (
 	ErrAlreadyMember      Error = "already-member"
 	ErrMailLimit          Error = "try-later"
 	ErrDeliveryFailed     Error = "delivery-failed"
+	ErrCoverQuota         Error = "cover-quota-exhausted"
 	ErrInvalidBackup      Error = "invalid-backup"
 	ErrBackupTooLarge     Error = "backup-too-large"
 	ErrBackupNotFound     Error = "backup-not-found"

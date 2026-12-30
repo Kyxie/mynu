@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"net/http"
 	"time"
@@ -56,6 +57,10 @@ func (s *controller) generateCover(w http.ResponseWriter, r *http.Request, u mod
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(125 * time.Second))
 	image, err := s.cover.Generate(r.Context(), prompt, photo, reference)
+	if errors.Is(err, service.ErrCoverQuota) {
+		http.Error(w, service.ErrCoverQuota.Error(), http.StatusServiceUnavailable)
+		return
+	}
 	if err != nil {
 		http.Error(w, "cover-generation-failed", http.StatusBadGateway)
 		return

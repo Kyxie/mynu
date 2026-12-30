@@ -16,7 +16,7 @@ export function EmptyMenu({ locale, add }: { locale: Locale; add: () => void }) 
   )
 }
 
-export type CoverPreview = 'loading' | 'unconfigured' | 'failed' | PhotoDraft
+export type CoverPreview = 'loading' | 'unconfigured' | 'quota-exhausted' | 'failed' | PhotoDraft
 
 export function GeneratedCover({
   draft,
@@ -34,6 +34,11 @@ export function GeneratedCover({
   accept: (image: PhotoDraft) => void
 }) {
   const t = messages[locale]
+  const errors = {
+    unconfigured: t.coverNotConfigured,
+    'quota-exhausted': t.coverQuotaExhausted,
+    failed: t.coverGenerationFailed,
+  }
   return (
     <div className="cover-preview">
       <div className="dish-heading">
@@ -59,13 +64,13 @@ export function GeneratedCover({
         </div>
       ) : preview === 'loading' ? (
         <Alert>
-          <LoaderCircle size={20} className="motion-safe:animate-spin" />
-          {t.generatingCover}
+          <span className="inline-flex items-center gap-2">
+            <LoaderCircle size={20} className="shrink-0 motion-safe:animate-spin" aria-hidden />
+            {t.generatingCover}
+          </span>
         </Alert>
       ) : (
-        <Alert variant="error">
-          {preview === 'unconfigured' ? t.coverNotConfigured : t.coverGenerationFailed}
-        </Alert>
+        <Alert variant="error">{errors[preview]}</Alert>
       )}
     </div>
   )

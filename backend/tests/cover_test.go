@@ -95,3 +95,30 @@ func TestCoverGenerationWithAndWithoutReferences(t *testing.T) {
 		}
 	}
 }
+
+func TestCoverGenerationDistinguishesQuotaFromRateLimits(t *testing.T) {
+	for _, check := range []struct {
+		code string
+		want string
+	}{
+		{"credit_balance_exhausted", "cover-quota-exhausted"},
+		{"rate_limit_exceeded", "image provider returned HTTP 429"},
+	} {
+		t.Run(check.code, func(t *testing.T) {
+			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusTooManyRequests)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{
+					"code": check.code, "message": "Private provider diagnostic",
+				}})
+			}))
+			defer provider.Close()
+			generator, err := service.NewCoverGenerator("", provider.URL+"/v1", "test-key", "test-model")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := generator.Generate(context.Background(), "Test cover", nil, nil); err == nil || err.Error() != check.want {
+				t.Fatalf("generation error = %v, want %q", err, check.want)
+			}
+		})
+	}
+}

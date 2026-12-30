@@ -87,6 +87,6 @@ A menu dish can appear in multiple meals. Remove its meal entries before deletin
 
 ### Portainer configuration
 
-Place `MYNU_ORIGIN`, `MYNU_ADMIN_EMAIL`, `MYNU_MAIL_FROM`, and the optional `MYNU_AI_API_PROVIDER` and `MYNU_AI_API_MODEL` in the stack environment. Create the external secret `mynu_resend_api_key`, mount it as `resend_api_key`, and set `RESEND_API_KEY_FILE` to `/run/secrets/resend_api_key`. For AI covers, create `MYNU_AI_API_KEY`, mount it as `ai_api_key`, and set `MYNU_AI_API_KEY_FILE` to `/run/secrets/ai_api_key`. The application reads the mounted files directly.
+Place `MYNU_ORIGIN`, `MYNU_ADMIN_EMAIL`, `MYNU_MAIL_FROM`, and the optional `MYNU_AI_API_PROVIDER` and `MYNU_AI_API_MODEL` in the stack environment. Create the external secret `mynu_resend_api_key`, mount it as `resend_api_key`, and set `RESEND_API_KEY_FILE` to `/run/secrets/resend_api_key`. For AI covers, create `mynu_ai_api_key`, mount it as `ai_api_key`, and set `MYNU_AI_API_KEY_FILE` to `/run/secrets/ai_api_key`. The application reads the mounted files directly.
 
 Bind `/home/kyxie/data/mynu` to `/data` for SQLite and `/home/kyxie/data/mynu/photos` to `/photos` for JPEGs.

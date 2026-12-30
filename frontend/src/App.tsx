@@ -548,13 +548,21 @@ function Workspace({
       if (!controller.signal.aborted) setCoverPreview(draftPhoto(photo))
     } catch (error) {
       if (controller.signal.aborted) return
-      if (error instanceof RequestError && error.status === 401) expired()
-      else
-        setCoverPreview(
-          error instanceof RequestError && error.message === 'cover-not-configured'
-            ? 'unconfigured'
-            : 'failed',
-        )
+      if (error instanceof RequestError) {
+        if (error.status === 401) {
+          expired()
+          return
+        }
+        if (error.message === 'cover-not-configured') {
+          setCoverPreview('unconfigured')
+          return
+        }
+        if (error.message === 'cover-quota-exhausted') {
+          setCoverPreview('quota-exhausted')
+          return
+        }
+      }
+      setCoverPreview('failed')
     } finally {
       if (generation.current === controller) generation.current = undefined
     }

@@ -1,5 +1,7 @@
 # Mynu illustrations
 
+Page illustrations ship as WebP. Keep high-resolution originals here as PNG. Browser and installation icons ship as PNG for compatibility with platform icon pickers.
+
 ## Typeface
 
 The original `CodeNewRoman.zip` and `hanchanhuoheiti.otf` are stored locally alongside this document. Code New Roman Mono supplies regular and bold Latin text in WOFF2. Hanchan Huoheiti supplies Chinese characters and punctuation from a single static face. The browser synthesizes bold from that face when the interface requests it. Its WOFF file retains the full character map and loads in Chromium versions with a smaller WOFF2 decoding limit. The PWA downloads and caches it when needed. The [Code New Roman license](../../frontend/public/licenses/code-new-roman.txt) and [Hanchan Huoheiti license](../../frontend/public/licenses/hanchanhuoheiti.txt) ship with the app.
@@ -35,6 +37,16 @@ The built-in ImageGen tool drew the bowl with the steaming pot as its sole style
 The built-in ImageGen tool drew the smiling plate with the pot as a style reference using this prompt.
 
 > Create a single square default avatar illustration for the Mynu home cooking app. The supplied steaming pot illustration is a style reference only. Draw a single round ivory ceramic dinner plate viewed directly from overhead, with a broad honey-ochre and burnt terracotta rim, a gently recessed warm cream center, and a happy smiley face drawn directly in the plate's center: two bold charcoal dot eyes and one broad upward curved charcoal smile. Use the reference's pressure-varied broken charcoal contours, short diagonal colored-pencil hatching, coarse wax crayon dragged across paper tooth, ivory wax highlights, and visibly hand-drawn unevenness. Keep the smile very simple, high contrast and clearly legible at 32 pixels. Center the whole nearly circular plate precisely, fill roughly 88 percent of the square, and keep equal clear space on all sides for a circular avatar crop. The plate itself is opaque with color and texture. Outside the plate use genuine transparency, including all four corners. One object only. No words, letters, utensils, surface, cast shadow, outer badge, or additional decoration. Preserve a convincing dinner-plate rim, and a warm, playful character.
+
+## App cover
+
+[Original transparent PNG](dog-bowl-cover.png) · [Frying pan reference](frying-pan.png)
+
+The dog bowl is the [32 px favicon](../../frontend/public/favicon.png) and the [180 px Apple touch icon](../../frontend/public/apple-touch-icon.png). The [web app manifest](../../frontend/public/manifest.webmanifest) provides 192 px and 512 px installation icons and a separate maskable 512 px icon. Installation icons use the cream theme background. The maskable artwork fits inside the central 80 percent safe circle.
+
+Built-in ImageGen isolated the dog bowl from the earlier cover and matched the angle of the frying pan and steaming pot.
+
+> Use case: precise-object-edit. Revise the Mynu app cover (image 1) so the only object is its empty ceramic dog feeding bowl. Remove the entire golden retriever and all fur, restore the small occluded part of the back rim, and keep the distinctive low, broad, outward-flared pet bowl base, burnt terracotta exterior, warm ivory interior and chunky lip. Match the camera elevation and front orientation of the cookware references (image 2 is the frying pan and image 3 is the donabe). Use the frying pan's circular opening as the exact perspective guide: a broad nearly horizontal ellipse approximately twice as wide as it is tall, seen from straight in front with the viewpoint about 30 degrees above horizontal. Show both the empty interior and the short terracotta front wall below the near rim, with the front wall about one quarter of the opening ellipse's height as on the frying pan. The bowl is upright and level, with no diagonal tilt. Match the donabe and frying pan's pressure-varied, broken near-black charcoal outlines, scratchy diagonal colored pencil hatching, coarse dry wax crayon grain, and opaque warm cream highlights. Center the whole bowl on a square canvas with comfortable clear margins, approximately 80 percent of canvas width. Keep true transparent alpha outside the bowl. The deliverable contains a single complete dog bowl with no dog, handle, food, decorations, paw print, lettering, background, ground line, or cast shadow.
 
 ## Dish photo prompt
 

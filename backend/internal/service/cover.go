@@ -164,6 +164,20 @@ func (g *CoverGenerator) Generate(ctx context.Context, prompt string, photo, pla
 		return nil, err
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusTooManyRequests {
+		var failure struct {
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
+		if json.NewDecoder(io.LimitReader(response.Body, 16<<10)).Decode(&failure) == nil {
+			switch failure.Error.Code {
+			case "credit_balance_exhausted", "insufficient_quota", "api_key_spend_limit_exceeded",
+				"project_spend_limit_exceeded", "organization_spend_limit_exceeded", "organization_usage_limit_exceeded":
+				return nil, ErrCoverQuota
+			}
+		}
+	}
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("image provider returned HTTP %d", response.StatusCode)
 	}
