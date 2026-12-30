@@ -16,6 +16,11 @@ func (s *controller) photo(w http.ResponseWriter, r *http.Request, u model.User)
 	servePhoto(w, r, path, err)
 }
 
+func (s *controller) menuAvatar(w http.ResponseWriter, r *http.Request, u model.User) {
+	path, err := s.app.MenuAvatarPhoto(r.PathValue("menu"), r.PathValue("id"), u.ID)
+	servePhoto(w, r, path, err)
+}
+
 func servePhoto(w http.ResponseWriter, r *http.Request, path string, err error) {
 	if errors.Is(err, service.ErrPhotoNotFound) {
 		http.NotFound(w, r)

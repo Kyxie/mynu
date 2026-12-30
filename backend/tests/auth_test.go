@@ -587,6 +587,60 @@ func TestAdminRegistrationInvitations(t *testing.T) {
 	}
 }
 
+func TestMenuMemberAvatars(t *testing.T) {
+	s, _, deliver := testStore(t, t.TempDir(), t.TempDir())
+	h := s.Handler()
+	admin := login(t, h, deliver, adminEmail)
+	shared := createTestMenu(t, h, admin, "Shared menu")
+	sharedPath := "/api/menus/" + shared
+	privatePath := "/api/menus/" + createTestMenu(t, h, admin, "Private menu")
+	call(t, h, "POST", sharedPath+"/invitations", map[string]string{"email": guestEmail}, admin, 204)
+	register(t, h, mailedToken(t, deliver, guestEmail), "Guest")
+	guest := login(t, h, deliver, guestEmail)
+
+	var jpegBytes bytes.Buffer
+	if err := jpeg.Encode(&jpegBytes, image.NewRGBA(image.Rect(0, 0, 12, 12)), nil); err != nil {
+		t.Fatal(err)
+	}
+	photo := jpegBytes.Bytes()
+	owner := decode[user](t, send(t, h, form(t, "PATCH", "/api/account", "Owner", photo), admin, 200))
+	first := decode[user](t, send(t, h, form(t, "PATCH", "/api/account", "Guest", photo), guest, 200))
+	if roster := decode[[]menuMember](t, call(t, h, "GET", sharedPath+"/members", nil, admin, 200)); len(roster) != 2 || roster[0].Avatar != owner.Avatar || roster[1].Avatar != first.Avatar {
+		t.Fatal("roster did not return the current avatars")
+	}
+	firstPath := sharedPath + "/avatars/" + first.Avatar
+	if res := call(t, h, "GET", firstPath, nil, admin, 200); !bytes.Equal(res.Body.Bytes(), photo) {
+		t.Fatal("shared avatar did not return the uploaded JPEG")
+	}
+	ownerPath := sharedPath + "/avatars/" + owner.Avatar
+	call(t, h, "GET", ownerPath, nil, guest, 200)
+	call(t, h, "GET", firstPath, nil, nil, 401)
+	call(t, h, "GET", privatePath+"/avatars/"+first.Avatar, nil, admin, 404)
+	call(t, h, "GET", privatePath+"/avatars/"+owner.Avatar, nil, guest, 404)
+	call(t, h, "GET", "/api/account/avatar/"+first.Avatar, nil, admin, 404)
+
+	updated := decode[user](t, send(t, h, form(t, "PATCH", "/api/account", "Guest", photo), guest, 200))
+	if roster := decode[[]menuMember](t, call(t, h, "GET", sharedPath+"/members", nil, admin, 200)); len(roster) != 2 || updated.Avatar == first.Avatar || roster[1].Avatar != updated.Avatar {
+		t.Fatal("roster did not reflect the replaced avatar")
+	}
+	updatedPath := sharedPath + "/avatars/" + updated.Avatar
+	call(t, h, "GET", updatedPath, nil, admin, 200)
+	call(t, h, "GET", firstPath, nil, admin, 404)
+
+	call(t, h, "POST", privatePath+"/invitations", map[string]string{"email": guestEmail}, admin, 204)
+	mailedToken(t, deliver, guestEmail)
+	if roster := decode[[]menuMember](t, call(t, h, "GET", privatePath+"/members", nil, admin, 200)); len(roster) != 2 || !roster[1].Pending || roster[1].Avatar != "" {
+		t.Fatal("pending invitation exposed the invitee's avatar")
+	}
+	call(t, h, "GET", privatePath+"/avatars/"+updated.Avatar, nil, admin, 404)
+	call(t, h, "GET", privatePath+"/avatars/"+owner.Avatar, nil, guest, 404)
+
+	call(t, h, "DELETE", sharedPath+"/members/"+updated.ID, nil, admin, 204)
+	call(t, h, "GET", updatedPath, nil, admin, 404)
+	call(t, h, "GET", ownerPath, nil, guest, 404)
+	call(t, h, "GET", "/api/account/avatar/"+updated.Avatar, nil, guest, 200)
+}
+
 func TestAccountProfileAndDeletion(t *testing.T) {
 	photoDir := t.TempDir()
 	s, _, deliver := testStore(t, t.TempDir(), photoDir)

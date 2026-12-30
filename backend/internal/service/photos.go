@@ -61,3 +61,17 @@ func (s *Service) AvatarPhoto(id, avatar string) (string, error) {
 	}
 	return s.photoPath(avatar), nil
 }
+
+func (s *Service) MenuAvatarPhoto(menuID, id, viewerID string) (string, error) {
+	if !validID(id) {
+		return "", ErrPhotoNotFound
+	}
+	visible, err := s.db.MenuAvatarVisible(menuID, id, viewerID)
+	if err != nil {
+		return "", err
+	}
+	if !visible {
+		return "", ErrPhotoNotFound
+	}
+	return s.photoPath(id), nil
+}

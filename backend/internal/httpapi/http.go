@@ -51,6 +51,7 @@ func Handler(app *service.Service, authentication *auth.Service, assets fs.FS, c
 	mux.HandleFunc("PATCH /api/menus/{menu}", s.authenticated(s.renameMenu))
 	mux.HandleFunc("DELETE /api/menus/{menu}", s.authenticated(s.deleteMenu))
 	mux.HandleFunc("GET /api/menus/{menu}/members", s.authenticated(s.menuMembers))
+	mux.HandleFunc("GET /api/menus/{menu}/avatars/{id}", s.authenticated(s.menuAvatar))
 	mux.HandleFunc("DELETE /api/menus/{menu}/members/{member}", s.authenticated(s.removeMember))
 	mux.HandleFunc("DELETE /api/menus/{menu}/membership", s.authenticated(s.leaveMenu))
 	mux.HandleFunc("POST /api/menus/{menu}/invitations", s.authenticated(s.invite))

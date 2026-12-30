@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { Ellipsis, type LucideIcon } from 'lucide-react'
+import { defaultAvatarUrl } from '@/lib/account'
 
 type PersonAction = {
   label: string
@@ -11,6 +12,7 @@ type PersonAction = {
 export type Person = {
   id: string
   name: string
+  avatarSrc?: string
   detail?: string
   status?: string
   actions: PersonAction[]
@@ -44,6 +46,7 @@ function PersonRow({
   const actionTap = useRef<Pick<Gesture, 'pointer' | 'x' | 'y'> | null>(null)
   const suppressClick = useRef(false)
   const [offset, setOffset] = useState<number>()
+  const [failedAvatar, setFailedAvatar] = useState<string>()
 
   useEffect(() => {
     if (!open) return
@@ -113,7 +116,18 @@ function PersonRow({
 
   const content = (
     <>
-      <img src="/smiling-plate.webp" width="40" height="40" alt="" draggable={false} />
+      <img
+        src={
+          person.avatarSrc && person.avatarSrc !== failedAvatar
+            ? person.avatarSrc
+            : defaultAvatarUrl
+        }
+        width="40"
+        height="40"
+        alt=""
+        draggable={false}
+        onError={() => setFailedAvatar(person.avatarSrc)}
+      />
       <span className="person-name">{person.name}</span>
       {person.detail && <span className="person-detail">{person.detail}</span>}
       {person.status && <span className="person-status">{person.status}</span>}

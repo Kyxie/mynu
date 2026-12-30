@@ -1945,6 +1945,7 @@ input:not([hidden], [type='radio']) {
 }
 
 .person-row-content img {
+  aspect-ratio: 1;
   border-radius: 50%;
   object-fit: cover;
 }

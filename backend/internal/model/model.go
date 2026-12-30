@@ -72,6 +72,7 @@ type Member struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Owner   bool   `json:"owner"`
+	Avatar  string `json:"avatar,omitempty"`
 	Pending bool   `json:"pending,omitempty"`
 }
 

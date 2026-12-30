@@ -6,7 +6,7 @@ import { Button } from './ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
 import { accountError, type Member, type MenuInfo, type MenuInvite } from '@/lib/account'
 import { messages, type Locale } from '@/lib/locale'
-import { request } from '@/lib/api'
+import { RequestError, request } from '@/lib/api'
 
 export type Action = {
   title: string
@@ -197,7 +197,8 @@ export function ManageMenu({
   const t = messages[locale]
   const endpoint = active && 'menus/' + active.id
   const [memberRevision, setMemberRevision] = useState(0)
-  const [members, setMembers] = useState<Member[]>()
+  const [roster, setRoster] = useState<{ endpoint: string; members: Member[] }>()
+  const members = roster?.endpoint === endpoint ? roster?.members : undefined
   const [invitations, setInvitations] = useState<MenuInvite[]>()
   const [notice, setNotice] = useState<string>()
   const [error, setError] = useState<string>()
@@ -219,10 +220,14 @@ export function ManageMenu({
           controller.signal,
         )
         if (controller.signal.aborted) return
-        setMembers(result)
+        setRoster({ endpoint: path, members: result })
         setError(undefined)
       } catch (error) {
-        if (!controller.signal.aborted) setError(accountError(error, locale))
+        if (controller.signal.aborted) return
+        if (error instanceof RequestError && (error.status === 401 || error.status === 404)) {
+          setRoster(undefined)
+        }
+        setError(accountError(error, locale))
       }
     }
 
@@ -248,13 +253,16 @@ export function ManageMenu({
       await Promise.all([refreshInvitations(), endpoint && refreshMembers(endpoint)])
       refreshing = false
     }
-    void refresh()
-    const timer = window.setInterval(() => {
+    function refreshWhenVisible() {
       if (!document.hidden) void refresh()
-    }, 5000)
+    }
+    void refresh()
+    const timer = window.setInterval(refreshWhenVisible, 5000)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
     return () => {
       controller.abort()
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
     }
   }, [endpoint, locale, memberRevision])
 
@@ -396,6 +404,7 @@ export function ManageMenu({
                   return {
                     id: member.id,
                     name: member.name,
+                    avatarSrc: member.avatar && `/api/${endpoint}/avatars/${member.avatar}`,
                     status: member.pending
                       ? t.pendingInvitation
                       : member.owner

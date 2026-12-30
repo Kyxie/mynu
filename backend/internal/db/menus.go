@@ -50,15 +50,16 @@ func (q Queries) MenuAccess(id, userID string) (owner bool, err error) {
 }
 
 func (q Queries) Members(id string) ([]model.Member, error) {
-	rows, err := q.conn.Query(`SELECT u.id, u.name, u.id = m.owner
+	rows, err := q.conn.Query(`SELECT u.id, u.name, u.id = m.owner, COALESCE(a.photo_id, '')
 		FROM menus m JOIN users u ON (u.id = m.owner OR EXISTS (
 			SELECT 1 FROM members x WHERE x.menu_id = m.id AND x.user_id = u.id))
+		LEFT JOIN avatars a ON a.user_id = u.id
 		WHERE m.id = ? ORDER BY u.id = m.owner DESC, u.name`, id)
 	if err != nil {
 		return nil, err
 	}
 	return collect(rows, func(r *sql.Rows, m *model.Member) error {
-		return r.Scan(&m.ID, &m.Name, &m.Owner)
+		return r.Scan(&m.ID, &m.Name, &m.Owner, &m.Avatar)
 	})
 }
 
@@ -142,6 +143,17 @@ func (q Queries) PhotoVisible(id, userID string) (bool, error) {
 		WHERE p.photo_id = ? AND (m.owner = ? OR (p.private = 0 AND EXISTS (
 			SELECT 1 FROM members WHERE menu_id = m.id AND user_id = ?))))`,
 		id, userID, userID).Scan(&visible)
+	return visible, err
+}
+
+func (q Queries) MenuAvatarVisible(menuID, photoID, viewerID string) (bool, error) {
+	var visible bool
+	err := q.conn.QueryRow(`SELECT EXISTS(SELECT 1 FROM menus m JOIN avatars a ON a.photo_id = ?
+		WHERE m.id = ? AND (m.owner = ? OR EXISTS (
+			SELECT 1 FROM members WHERE menu_id = m.id AND user_id = ?))
+		AND (m.owner = a.user_id OR EXISTS (
+			SELECT 1 FROM members WHERE menu_id = m.id AND user_id = a.user_id)))`,
+		photoID, menuID, viewerID, viewerID).Scan(&visible)
 	return visible, err
 }
 

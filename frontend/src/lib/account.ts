@@ -3,7 +3,13 @@ import { messages, type Locale } from './locale'
 
 export type User = { id: string; email: string; name: string; admin: boolean; avatar?: string }
 export type MenuInfo = { id: string; name: string; owner: boolean }
-export type Member = { id: string; name: string; owner: boolean; pending?: boolean }
+export type Member = {
+  id: string
+  name: string
+  owner: boolean
+  avatar?: string
+  pending?: boolean
+}
 export type MenuInvite = { id: string; name: string; owner: string }
 export type AccessLink = {
   email: string
@@ -13,8 +19,10 @@ export type AccessLink = {
 }
 export type AccessResult = { user: User; menuId?: string }
 
+export const defaultAvatarUrl = '/smiling-plate.webp'
+
 export function avatarUrl(user: User) {
-  return user.avatar ? '/api/account/avatar/' + user.avatar : '/smiling-plate.webp'
+  return user.avatar ? '/api/account/avatar/' + user.avatar : defaultAvatarUrl
 }
 
 export function accountError(error: unknown, locale: Locale) {

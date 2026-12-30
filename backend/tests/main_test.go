@@ -167,8 +167,8 @@ type menuInfo struct {
 }
 
 type menuMember struct {
-	ID, Name string
-	Pending  bool
+	ID, Name, Avatar string
+	Pending          bool
 }
 
 type user struct {
