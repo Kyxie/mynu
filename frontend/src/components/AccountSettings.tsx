@@ -7,6 +7,7 @@ import { accountError, avatarUrl, type User } from '@/lib/account'
 import { messages, type Locale } from '@/lib/locale'
 import { RequestError, request } from '@/lib/api'
 import { preparePhoto } from '@/lib/menu'
+import { photoPickerAccept } from '@/lib/photo-format'
 
 export function AccountSettings({
   locale,
@@ -95,7 +96,7 @@ export function AccountSettings({
           <input
             ref={input}
             type="file"
-            accept="image/*"
+            accept={photoPickerAccept}
             hidden
             onChange={(event) => {
               void choosePhoto(event.target.files?.[0])

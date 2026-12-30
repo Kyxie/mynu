@@ -33,6 +33,7 @@ import { currentAccount, signOut } from './auth/client'
 import type { UsedLoginCode } from './auth/useLoginCode'
 import { calendarDate, dateKey } from './lib/dates'
 import { initialLocale, messages, saveLocale, type ErrorMessage, type Locale } from './lib/locale'
+import { photoPickerAccept } from './lib/photo-format'
 import {
   initialNotifications,
   initialTheme,
@@ -856,7 +857,7 @@ function Workspace({
         hidden
         type="file"
         ref={library}
-        accept="image/*"
+        accept={photoPickerAccept}
         aria-label={t.photoLibrary}
         onChange={(e) => {
           void pick(e.target.files)
@@ -867,7 +868,7 @@ function Workspace({
         hidden
         type="file"
         ref={noteLibrary}
-        accept="image/*"
+        accept={photoPickerAccept}
         multiple
         aria-label={t.addNotePhotos}
         onChange={(e) => {

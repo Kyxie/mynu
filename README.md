@@ -80,7 +80,9 @@ The Go backend runs in one process. `backend/main.go` wires the embedded PWA and
 
 Open the HTTPS origin and use Add to Home Screen on iOS or Install in a supporting desktop browser. Production caches the application shell. Menu data, uploads and meal changes require a connection.
 
-On phones, adding a cover or meal photo offers the camera and photo library. **Take a photo** opens a live view of the rear camera after the browser grants permission. The camera sheet can switch between front and rear cameras and turn on the continuous camera light when supported. Photos use the square framing of the circular viewfinder. If camera access is unavailable, choose an image from the library. On desktop, adding photos opens the file picker directly. The browser converts photos to JPEG with a maximum long edge of 1600 pixels.
+On phones, adding a cover or meal photo offers the camera and photo library. **Take a photo** opens a live view of the rear camera after the browser grants permission. The camera sheet can switch between front and rear cameras and turn on the continuous camera light when supported. The square camera frame goes to the current edit as a draft. If camera access is unavailable, choose an image from the library. On desktop, adding photos opens the file picker directly.
+
+The browser supports HEIC/HEIF photo imports and re-encodes photos as JPEG before upload. The maximum long edge is 1600 pixels for covers and meal photos, 960 for note photos, and 512 for avatars.
 
 A menu dish can appear in multiple meals. Remove its meal entries before deleting it. Dates follow the device's local calendar.
 

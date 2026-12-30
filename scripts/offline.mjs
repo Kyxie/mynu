@@ -16,14 +16,14 @@ writeFileSync(
   `
 const cache = 'mynu-${revision.digest('hex').slice(0, 16)}'
 const assets = ${JSON.stringify(urls)}
-const chineseFont = assets.find(asset => asset.startsWith('/assets/hanchanhuoheiti-'))
+const onDemandAssets = new Set(assets.filter(asset => /^\\/assets\\/(?:hanchanhuoheiti-|heic(?:_dec)?-)/.test(asset)))
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const store = await caches.open(cache)
-    await store.addAll(assets.filter(asset => asset !== chineseFont))
-    if (chineseFont) {
-      const previous = await caches.match(chineseFont)
-      if (previous) await store.put(chineseFont, previous).catch(() => {})
+    await store.addAll(assets.filter(asset => !onDemandAssets.has(asset)))
+    for (const asset of onDemandAssets) {
+      const previous = await caches.match(asset)
+      if (previous) await store.put(asset, previous).catch(() => {})
     }
   })())
 })
@@ -41,7 +41,7 @@ self.addEventListener('fetch', event => {
     const hit = await store.match(key)
     if (hit) return hit
     const response = await fetch(event.request)
-    if (key === chineseFont && response.ok) {
+    if (onDemandAssets.has(key) && response.ok) {
       event.waitUntil(store.put(key, response.clone()).catch(() => {}))
     }
     return response

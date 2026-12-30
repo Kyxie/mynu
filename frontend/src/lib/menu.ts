@@ -1,3 +1,5 @@
+import { isHeif } from './photo-format.ts'
+
 export const slots = ['breakfast', 'lunch', 'dinner', 'snack'] as const
 export type Slot = (typeof slots)[number]
 export const shapes = ['circle', 'flower', 'diamond', 'scallop', 'hexagon', 'rounded'] as const
@@ -163,22 +165,38 @@ export async function renderPhotoCrop(url: string, crop: PhotoCrop) {
   return encodePhoto(canvas)
 }
 
+function resizePhoto(source: CanvasImageSource, width: number, height: number, maxSize: number) {
+  const canvas = document.createElement('canvas')
+  const scale = Math.min(1, maxSize / Math.max(width, height))
+  canvas.width = Math.max(1, Math.round(width * scale))
+  canvas.height = Math.max(1, Math.round(height * scale))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Photo canvas unavailable')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
+  return encodePhoto(canvas)
+}
+
 // Re-encode locally to limit upload size and discard location metadata.
 export async function preparePhoto(file: File, maxSize = maxPhotoSize): Promise<Blob> {
   const url = URL.createObjectURL(file)
   try {
     const image = new Image()
     image.src = url
-    await image.decode()
-    const canvas = document.createElement('canvas')
-    const scale = Math.min(1, maxSize / Math.max(image.naturalWidth, image.naturalHeight))
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
-    const ctx = canvas.getContext('2d')!
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
-    return await encodePhoto(canvas)
+    try {
+      await image.decode()
+    } catch (error) {
+      if (!(await isHeif(file))) throw error
+      const { decode } = await import('@discourse/heic')
+      const bitmap = await createImageBitmap(await decode(await file.arrayBuffer()))
+      try {
+        return await resizePhoto(bitmap, bitmap.width, bitmap.height, maxSize)
+      } finally {
+        bitmap.close()
+      }
+    }
+    return await resizePhoto(image, image.naturalWidth, image.naturalHeight, maxSize)
   } finally {
     URL.revokeObjectURL(url)
   }
