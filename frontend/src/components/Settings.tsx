@@ -15,9 +15,11 @@ import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
 import { avatarUrl, type MenuInfo, type User } from '@/lib/account'
+import { request, RequestError } from '@/lib/api'
 import type { WeekStart } from '@/lib/dates'
 import { languages, messages, type Locale } from '@/lib/locale'
 import { themes, type Theme } from '@/lib/preferences'
+import { enableDevicePush, hasPushKey, pushPermission, removeDevicePush } from '@/lib/push'
 
 const BackupRestore = lazy(() => import('./BackupRestore'))
 const appVersion = import.meta.env.VITE_APP_VERSION || 'dev'
@@ -45,47 +47,44 @@ function Row({
 
 type NotificationsProps = {
   enabled: boolean
-  saving: boolean
   change: (enabled: boolean) => void
 }
 
-function notificationPermission() {
-  if (
-    window.isSecureContext &&
-    'Notification' in window &&
-    typeof Notification.requestPermission === 'function' &&
-    'PushManager' in window &&
-    'serviceWorker' in navigator
-  ) {
-    return Notification.permission
-  }
-  return 'unavailable'
+type PushDevice = {
+  registration: ServiceWorkerRegistration
+  publicKey: string
+  subscription: PushSubscription | null
 }
 
 function Notifications({
   locale,
   enabled,
-  saving,
   change,
-}: NotificationsProps & { locale: Locale }) {
+  expired,
+}: NotificationsProps & { locale: Locale; expired: () => void }) {
   const t = messages[locale]
-  const [permission, setPermission] = useState(notificationPermission)
-  const [requesting, setRequesting] = useState(false)
+  const [permission, setPermission] = useState(pushPermission)
+  const [device, setDevice] = useState<PushDevice | null>()
+  const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
-  const checked = enabled && permission === 'granted'
-  const blocked = permission === 'denied' || permission === 'unavailable'
-  const disabled = blocked || requesting || saving
+  const checked = Boolean(
+    enabled &&
+    permission === 'granted' &&
+    device &&
+    hasPushKey(device.subscription, device.publicKey),
+  )
+  const disabled = !device || permission === 'denied' || permission === 'unavailable' || saving
   const status =
     permission === 'denied'
       ? t.notificationsBlocked
-      : permission === 'unavailable'
+      : permission === 'unavailable' || device === null
         ? t.notificationsUnavailable
         : failed
           ? t.notificationPermissionFailed
           : undefined
 
   useEffect(() => {
-    const refresh = () => setPermission(notificationPermission())
+    const refresh = () => setPermission(pushPermission())
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', refresh)
     return () => {
@@ -94,23 +93,57 @@ function Notifications({
     }
   }, [])
 
-  async function toggle() {
-    const current = notificationPermission()
-    setPermission(current)
-    setFailed(false)
-    if (current === 'granted') {
-      change(!checked)
-    } else if (current === 'default') {
-      setRequesting(true)
+  useEffect(() => {
+    if (pushPermission() === 'unavailable') return
+    const controller = new AbortController()
+    async function loadDevice() {
       try {
-        const result = await Notification.requestPermission()
-        setPermission(result)
-        if (result === 'granted') change(true)
-      } catch {
-        setFailed(true)
-      } finally {
-        setRequesting(false)
+        const [{ publicKey }, registration] = await Promise.all([
+          request<{ publicKey: string }>('account/push', 'GET', undefined, controller.signal),
+          navigator.serviceWorker.getRegistration(),
+        ])
+        if (controller.signal.aborted) return
+        if (!publicKey || !registration) {
+          setDevice(null)
+          return
+        }
+        const ready = registration.active ? registration : await navigator.serviceWorker.ready
+        const subscription = await ready.pushManager.getSubscription()
+        if (!controller.signal.aborted) setDevice({ registration: ready, publicKey, subscription })
+      } catch (error) {
+        if (controller.signal.aborted) return
+        if (error instanceof RequestError && error.status === 401) expired()
+        else setFailed(true)
       }
+    }
+    void loadDevice()
+    return () => controller.abort()
+  }, [expired])
+
+  async function toggle() {
+    if (!device || disabled) return
+    setFailed(false)
+    setSaving(true)
+    try {
+      if (checked) {
+        const preferences = await removeDevicePush(device.subscription, true)
+        setDevice({ ...device, subscription: null })
+        change(preferences.notifications)
+      } else {
+        const { subscription, preferences } = await enableDevicePush(
+          device.registration,
+          device.publicKey,
+          device.subscription,
+        )
+        setDevice({ ...device, subscription })
+        change(preferences.notifications)
+      }
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 401) expired()
+      else setFailed(true)
+    } finally {
+      setPermission(pushPermission())
+      setSaving(false)
     }
   }
 
@@ -133,7 +166,7 @@ function Notifications({
         <span className="notification-switch" aria-hidden />
       </label>
       {status && (
-        <Alert id="notification-status" variant={failed && !blocked ? 'error' : 'info'}>
+        <Alert id="notification-status" variant={failed ? 'error' : 'info'}>
           {status}
         </Alert>
       )}
@@ -335,7 +368,7 @@ export function Settings({
       {subpage ? (
         children
       ) : notifications ? (
-        <Notifications locale={locale} {...notifications} />
+        <Notifications locale={locale} expired={expired} {...notifications} />
       ) : personalization ? (
         <Personalization locale={locale} {...personalization} />
       ) : (

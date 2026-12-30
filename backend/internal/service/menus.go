@@ -199,7 +199,11 @@ func (s *Service) Menu(id, userID string) (model.MenuSnapshot, error) {
 
 func menuSnapshot(q db.Queries, menu model.MenuInfo) (model.MenuSnapshot, error) {
 	data, err := q.Menu(menu.ID, menu.Permissions.ViewCalendar, menu.Owner)
-	return model.MenuSnapshot{Menu: data, Permissions: menu.Permissions}, err
+	snapshot := model.MenuSnapshot{Menu: data, Permissions: menu.Permissions, Orders: []model.DishOrder{}}
+	if err == nil && menu.Permissions.ViewCalendar {
+		snapshot.Orders, err = q.DishOrders(menu.ID)
+	}
+	return snapshot, err
 }
 
 func (s *Service) MenuSummary(id, userID string) (model.MenuSummary, error) {

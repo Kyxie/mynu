@@ -17,6 +17,14 @@ CREATE TABLE IF NOT EXISTS account_preferences (
 	week_start INTEGER NOT NULL,
 	notifications INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+	endpoint TEXT PRIMARY KEY,
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	public_key TEXT NOT NULL,
+	auth TEXT NOT NULL,
+	p256dh TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions(user_id, public_key);
 CREATE TABLE IF NOT EXISTS avatars (
 	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
 	photo_id TEXT NOT NULL UNIQUE
@@ -79,6 +87,16 @@ CREATE TABLE IF NOT EXISTS meal_details (
 	photo_id TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (menu_id, date, slot, dish),
 	FOREIGN KEY (menu_id, date, slot, dish) REFERENCES meals(menu_id, date, slot, dish) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS dish_orders (
+	menu_id TEXT NOT NULL,
+	date TEXT NOT NULL,
+	slot TEXT NOT NULL,
+	dish TEXT NOT NULL,
+	user_id TEXT NOT NULL,
+	PRIMARY KEY (menu_id, date, slot, dish, user_id),
+	FOREIGN KEY (menu_id, user_id) REFERENCES members(menu_id, user_id) ON DELETE CASCADE,
+	FOREIGN KEY (menu_id, dish) REFERENCES dishes(menu_id, id) ON DELETE CASCADE
 );
 DROP VIEW IF EXISTS menu_photos;
 CREATE VIEW menu_photos AS

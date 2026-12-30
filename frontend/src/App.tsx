@@ -16,6 +16,7 @@ import { Alert } from './components/ui/alert'
 import { Button } from './components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from './components/ui/drawer'
 import { Calendar } from './components/Calendar'
+import { DishArtwork } from './components/DishArtwork'
 import { DishDetail, DishEditor, DishGrid, MealEditor, MenuDishes } from './components/Dishes'
 import { PhotoCamera } from './components/PhotoCamera'
 import { PhotoCropEditor } from './components/PhotoCrop'
@@ -41,6 +42,7 @@ import type { UsedLoginCode } from './auth/useLoginCode'
 import { calendarDate, dateKey } from './lib/dates'
 import { messages, type ErrorMessage, type Locale } from './lib/locale'
 import { photoPickerAccept } from './lib/photo-format'
+import { detachPush } from './lib/push'
 import {
   cacheShellTheme,
   clearLegacyPreferences,
@@ -51,6 +53,7 @@ import {
 import {
   dishDraft,
   dishDetails,
+  dishCover,
   mealEaten,
   preparePhoto,
   photoUrl,
@@ -59,12 +62,14 @@ import {
   type Slot,
   type Dish,
   type DishDraft,
+  type DishOrder,
   type Meal,
   type MealDraft,
   type PhotoCrop,
 } from './lib/menu'
 
-type Panel = 'picker' | 'camera' | 'crop' | 'generate' | 'choose' | 'edit' | 'detail' | 'meal'
+type Panel =
+  'picker' | 'camera' | 'crop' | 'generate' | 'choose' | 'edit' | 'detail' | 'meal' | 'order'
 type PhotoDestination = 'cover' | 'meal'
 type SettingsPage =
   | '#settings'
@@ -219,9 +224,11 @@ function Workspace({
   user,
   preferences,
   savePreferences,
+  pushPreferenceChanged,
   savingPreferences,
   preferenceError,
   active,
+  initialCalendarDay,
   menus,
   selectMenu,
   reloadMenus,
@@ -236,9 +243,11 @@ function Workspace({
   user: User
   preferences: Preferences
   savePreferences: (changes: Partial<Preferences>) => void
+  pushPreferenceChanged: (enabled: boolean) => void
   savingPreferences: boolean
   preferenceError: boolean
   active?: MenuInfo
+  initialCalendarDay?: Date
   menus: MenuInfo[]
   selectMenu: (id: string) => Promise<void>
   reloadMenus: () => void
@@ -256,6 +265,7 @@ function Workspace({
   const [menu, setMenu] = useState<Menu & { permissions?: MenuPermissions }>({
     dishes: [],
     meals: [],
+    orders: [],
   })
   const permissions = menu.permissions ?? active?.permissions
   const canViewSummary = permissions?.viewSummary ?? false
@@ -269,11 +279,11 @@ function Workspace({
   const settings = page === '#settings/summary' && !canViewSummary ? '#settings' : page
   const settingsTarget = useRef(page)
   const viewTransition = useRef<ViewTransition | null>(null)
-  const [calendarSelected, setCalendar] = useState(false)
+  const [calendarSelected, setCalendar] = useState(Boolean(initialCalendarDay))
   const calendar = calendarSelected && canViewCalendar
   const [todayView, setTodayView] = useState(false)
   const [today, setToday] = useState(() => new Date())
-  const [day, select] = useState(today)
+  const [day, select] = useState(initialCalendarDay ?? today)
   const mealDay = todayView ? today : day
   const [order, sort] = useState<DishSort>('newest')
   const [panel, open] = useState<Panel | null>(null)
@@ -282,6 +292,7 @@ function Workspace({
   const [editor, setEditor] = useState<DishDraft>()
   const [coverPreview, setCoverPreview] = useState<CoverPreview>()
   const [slot, setSlot] = useState<Slot>()
+  const [orderDishId, setOrderDishId] = useState<string>()
   const [createMeal, setCreateMeal] = useState<Pick<Meal, 'date' | 'slot'>>()
   const [record, setRecord] = useState<MealDraft>()
   const [recordFromDetail, setRecordFromDetail] = useState(false)
@@ -300,6 +311,7 @@ function Workspace({
   const loading = useRef<AbortController | null>(null)
   const detailDish = menu.dishes.find((dish) => dish.id === dishId)
   const mealDish = menu.dishes.find((dish) => dish.id === record?.dish)
+  const orderDish = menu.dishes.find((dish) => dish.id === orderDishId)
 
   useEffect(() => {
     const urls = photoUrls.current
@@ -457,6 +469,7 @@ function Workspace({
   function close() {
     discardDrafts()
     setSlot(undefined)
+    setOrderDishId(undefined)
     setDishId(undefined)
     setError(undefined)
     open(null)
@@ -475,7 +488,10 @@ function Workspace({
 
   function dismiss() {
     if (busy) return
-    if (panel === 'camera' || panel === 'picker' || panel === 'crop') backFromPhotos()
+    if (panel === 'order' && orderDish) {
+      setOrderDishId(undefined)
+      setError(undefined)
+    } else if (panel === 'camera' || panel === 'picker' || panel === 'crop') backFromPhotos()
     else if (panel === 'generate') closeGeneratedCover()
     else if ((panel === 'edit' && detailDish) || (panel === 'meal' && recordFromDetail))
       backToDetail()
@@ -705,6 +721,21 @@ function Workspace({
     )
   }
 
+  function changeDishOrder(
+    { date, slot, dish }: Pick<DishOrder, 'date' | 'slot' | 'dish'>,
+    remove = false,
+  ) {
+    if (!endpoint) return
+    void mutate(async () => {
+      const path = `${endpoint}/orders/${date}/${slot}/${dish}`
+      setMenu(
+        await request<Menu>(path, remove ? 'DELETE' : 'PUT', {
+          offsetMinutes: new Date().getTimezoneOffset(),
+        }),
+      )
+    })
+  }
+
   const todayKey = dateKey(today)
   const eatenCounts = new Map<string, number>()
   for (const meal of menu.meals) {
@@ -765,8 +796,7 @@ function Workspace({
           settings === '#settings/notifications'
             ? {
                 enabled: notificationsEnabled,
-                saving: savingPreferences,
-                change: (notifications) => savePreferences({ notifications }),
+                change: pushPreferenceChanged,
               }
             : undefined
         }
@@ -931,6 +961,17 @@ function Workspace({
               todayView={todayView}
               menu={menu}
               busy={busy}
+              userId={user.id}
+              viewDish={showDish}
+              order={
+                !active.owner && canViewCalendar && dishes.length
+                  ? (value) => {
+                      setSlot(value)
+                      open('order')
+                    }
+                  : undefined
+              }
+              cancelOrder={(entry) => changeDishOrder(entry, true)}
               add={
                 canEditCalendar
                   ? (value) => {
@@ -1069,6 +1110,49 @@ function Workspace({
               />
             </>
           )}
+          {panel === 'order' && slot && (
+            <>
+              <div className="sheet-heading">
+                <DrawerTitle>{t.orderForSlot(t.slots[slot])}</DrawerTitle>
+                {orderDish && (
+                  <Button
+                    size="icon"
+                    aria-label={t.placeOrder}
+                    disabled={busy}
+                    onClick={() =>
+                      changeDishOrder({ date: dateKey(mealDay), slot, dish: orderDish.id })
+                    }
+                  >
+                    <Check />
+                  </Button>
+                )}
+              </div>
+              {orderDish ? (
+                <div className="order-preview">
+                  <DishArtwork
+                    cover={dishCover(orderDish)}
+                    shape={orderDish.shape}
+                    plate={orderDish.plate}
+                    crop={orderDish.crop}
+                  />
+                  <strong>{orderDish.name}</strong>
+                </div>
+              ) : (
+                <DishGrid
+                  dishes={dishes}
+                  selected={menu.orders
+                    .filter(
+                      (entry) =>
+                        entry.date === dateKey(mealDay) &&
+                        entry.slot === slot &&
+                        entry.userId === user.id,
+                    )
+                    .map((entry) => entry.dish)}
+                  choose={(dish) => setOrderDishId(dish.id)}
+                />
+              )}
+            </>
+          )}
           {panel === 'detail' && detailDish && (
             <DishDetail
               key={detailDish.id}
@@ -1137,8 +1221,19 @@ function resetLocation() {
   window.history.replaceState(null, '', window.location.pathname)
 }
 
+function notificationDestination() {
+  const match = /^#calendar\/([a-f0-9]{32})\/(\d{4}-\d{2}-\d{2})$/.exec(window.location.hash)
+  if (!match) return
+  const date = new Date(match[2] + 'T12:00:00')
+  if (dateKey(date) === match[2]) return { menuId: match[1], date }
+}
+
 export function App() {
   const [token, setToken] = useState(accessToken)
+  const [calendarTarget, setCalendarTarget] = useState(() => {
+    const target = notificationDestination()
+    return target && { ...target, revision: 0 }
+  })
   const [registration, setRegistration] = useState<AccessResult>()
   const [usedCode, setUsedCode] = useState<UsedLoginCode>()
   const [session, setSession] = useState<
@@ -1154,10 +1249,20 @@ export function App() {
   const t = messages[locale]
 
   useEffect(() => {
-    const sync = () => setToken(accessToken())
+    const sync = () => {
+      setToken(accessToken())
+      const target = notificationDestination()
+      if (target) {
+        setCalendarTarget((current) => ({ ...target, revision: (current?.revision ?? 0) + 1 }))
+      }
+    }
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
+
+  useEffect(() => {
+    if (calendarTarget && notificationDestination()) resetLocation()
+  }, [calendarTarget])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -1227,6 +1332,7 @@ export function App() {
 
   const expired = useCallback(() => {
     resetLocation()
+    setCalendarTarget(undefined)
     setSession(null)
     setError(false)
   }, [])
@@ -1277,7 +1383,10 @@ export function App() {
     )
   }
 
-  const active = session.menus.find((menu) => menu.id === session.menuId)
+  const targetMenu =
+    calendarTarget &&
+    session.menus.find((menu) => menu.id === calendarTarget.menuId && menu.permissions.viewCalendar)
+  const active = targetMenu ?? session.menus.find((menu) => menu.id === session.menuId)
 
   function updateMenus(update: (menus: MenuInfo[]) => MenuInfo[]) {
     setSession((state) => (state?.menus ? { ...state, menus: update(state.menus) } : state))
@@ -1301,17 +1410,34 @@ export function App() {
 
   return (
     <Workspace
-      key={session.user.id + ':' + (active?.id ?? '')}
+      key={
+        session.user.id +
+        ':' +
+        (active?.id ?? '') +
+        (targetMenu ? ':' + calendarTarget?.revision : '')
+      }
       user={session.user}
       preferences={preferences}
       savePreferences={savePreferences}
+      pushPreferenceChanged={(notifications) => {
+        setSession((state) =>
+          state?.user.id === session.user.id
+            ? {
+                ...state,
+                preferences: { ...(state.preferences ?? defaultPreferences), notifications },
+              }
+            : state,
+        )
+      }}
       savingPreferences={savingPreferences}
       preferenceError={preferenceError}
       active={active}
+      initialCalendarDay={targetMenu ? calendarTarget?.date : undefined}
       menus={session.menus}
       selectMenu={async (menuId) => {
         try {
           await request('menus/current', 'PUT', { menuId })
+          setCalendarTarget(undefined)
           setSession((state) => (state?.user.id === session.user.id ? { ...state, menuId } : state))
         } catch (error) {
           if (error instanceof RequestError && error.status === 401) expired()
@@ -1324,6 +1450,7 @@ export function App() {
         updateMenus((menus) => menus.map((item) => (item.id === menu.id ? menu : item)))
       }
       createMenu={(menu) => {
+        setCalendarTarget(undefined)
         if (!active) resetLocation()
         setSession((state) =>
           state?.menus ? { ...state, menus: [...state.menus, menu], menuId: menu.id } : state,
@@ -1339,6 +1466,7 @@ export function App() {
       }}
       joinMenu={async (id) => {
         await request('invitations/' + id + '/accept', 'POST')
+        setCalendarTarget(undefined)
         resetLocation()
         reloadMenus()
       }}
@@ -1346,6 +1474,7 @@ export function App() {
         setSession((state) => (state?.user.id === user.id ? { ...state, user } : state))
       }}
       signOut={async () => {
+        await detachPush()
         await signOut()
         expired()
       }}

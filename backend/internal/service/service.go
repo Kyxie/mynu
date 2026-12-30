@@ -17,10 +17,11 @@ type Service struct {
 	photoDir string
 	origin   string
 	sendMail auth.Mailer
+	push     Push
 }
 
-func New(db *db.DB, photoDir, origin string, sendMail auth.Mailer) *Service {
-	return &Service{db: db, photoDir: photoDir, origin: origin, sendMail: sendMail}
+func New(db *db.DB, photoDir, origin string, sendMail auth.Mailer, push Push) *Service {
+	return &Service{db: db, photoDir: photoDir, origin: origin, sendMail: sendMail, push: push}
 }
 
 type Error string
@@ -35,6 +36,8 @@ const (
 	ErrInvalidName        Error = "invalid-name"
 	ErrInvalidDish        Error = "invalid-dish"
 	ErrInvalidMeal        Error = "invalid-meal"
+	ErrInvalidPush        Error = "invalid-push-subscription"
+	ErrPushUnavailable    Error = "push-unavailable"
 	ErrInvalidEmail       Error = "invalid-email"
 	ErrSignInRequired     Error = "sign-in-required"
 	ErrAdminRequired      Error = "admin-required"

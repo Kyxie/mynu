@@ -4,7 +4,7 @@ import type { Menu } from '../src/lib/menu.ts'
 import { summarizeYear } from '../src/lib/summary.ts'
 
 test('counts menu activity by local month and groups dishes in the same meal slot', () => {
-  const menu: Menu = {
+  const menu: Pick<Menu, 'dishes' | 'meals'> = {
     dishes: [
       { id: 'a', name: 'Soup', createdAt: new Date(2026, 0, 1, 0, 1).getTime() / 1000 },
       { id: 'b', name: 'Salad', createdAt: new Date(2026, 11, 31, 23, 59).getTime() / 1000 },

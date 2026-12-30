@@ -110,6 +110,15 @@ type MenuPermissions struct {
 type MenuSnapshot struct {
 	Menu
 	Permissions MenuPermissions `json:"permissions"`
+	Orders      []DishOrder     `json:"orders"`
+}
+
+type DishOrder struct {
+	Date   string `json:"date"`
+	Slot   string `json:"slot"`
+	Dish   string `json:"dish"`
+	UserID string `json:"userId"`
+	Name   string `json:"name"`
 }
 
 type SummaryDish struct {

@@ -210,3 +210,15 @@ func (s *controller) changeMeal(kind service.ChangeKind) func(http.ResponseWrite
 		writeResult(w, menu, err)
 	}
 }
+
+func (s *controller) changeDishOrder(w http.ResponseWriter, r *http.Request, user model.User) {
+	var input struct {
+		OffsetMinutes int `json:"offsetMinutes"`
+	}
+	if !readJSON(w, r, &input) {
+		return
+	}
+	meal := model.Meal{Date: r.PathValue("date"), Slot: r.PathValue("slot"), Dish: r.PathValue("id")}
+	menu, err := s.app.ChangeDishOrder(r.Context(), r.PathValue("menu"), user, meal, input.OffsetMinutes, r.Method == http.MethodDelete)
+	writeResult(w, menu, err)
+}

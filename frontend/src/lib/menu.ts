@@ -52,7 +52,8 @@ export type Dish = Partial<DishDetails> & {
   createdAt?: number
 }
 export type Meal = { date: string; slot: Slot; dish: string; eaten?: boolean; photo?: string }
-export type Menu = { dishes: Dish[]; meals: Meal[] }
+export type DishOrder = Pick<Meal, 'date' | 'slot' | 'dish'> & { userId: string; name: string }
+export type Menu = { dishes: Dish[]; meals: Meal[]; orders: DishOrder[] }
 
 export function photoUrl(id: string) {
   return '/api/photos/' + id

@@ -20,6 +20,8 @@ type Config struct {
 	ImageAPIBaseURL string
 	ImageAPIKey     string
 	ImageModel      string
+	VAPIDPublicKey  string
+	VAPIDPrivateKey string
 }
 
 func ReadConfig() (Config, error) {
@@ -48,6 +50,11 @@ func ReadConfig() (Config, error) {
 	c.ImageAPIBaseURL = configValue("MYNU_AI_API_BASE_URL", "MYNU_IMAGE_API_BASE_URL")
 	c.ImageModel = configValue("MYNU_AI_API_MODEL", "MYNU_IMAGE_MODEL")
 	c.ImageAPIKey, err = configSecret("MYNU_AI_API_KEY", configValue("MYNU_AI_API_KEY", "MYNU_IMAGE_API_KEY"))
+	if err != nil {
+		return c, err
+	}
+	c.VAPIDPublicKey = strings.TrimSpace(os.Getenv("MYNU_VAPID_PUBLIC_KEY"))
+	c.VAPIDPrivateKey, err = configSecret("MYNU_VAPID_PRIVATE_KEY", os.Getenv("MYNU_VAPID_PRIVATE_KEY"))
 	return c, err
 }
 

@@ -13,6 +13,8 @@ services:
       MYNU_AI_API_BASE_URL: ${MYNU_AI_API_BASE_URL-${MYNU_IMAGE_API_BASE_URL:-}}
       MYNU_AI_API_KEY: ${MYNU_AI_API_KEY-${MYNU_IMAGE_API_KEY:-}}
       MYNU_AI_API_MODEL: ${MYNU_AI_API_MODEL-${MYNU_IMAGE_MODEL:-}}
+      MYNU_VAPID_PUBLIC_KEY: ${MYNU_VAPID_PUBLIC_KEY:-}
+      MYNU_VAPID_PRIVATE_KEY: ${MYNU_VAPID_PRIVATE_KEY:-}
     volumes:
       - ./backend:/app
       - ./frontend/public/plates:/app/static/plates:ro

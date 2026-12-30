@@ -1558,7 +1558,7 @@ input:not([hidden], [type='radio']) {
 .days button:focus-visible {
   outline-offset: -3px;
 }
-.days span {
+.days button > span {
   display: grid;
   place-items: center;
   width: 32px;
@@ -1569,23 +1569,33 @@ input:not([hidden], [type='radio']) {
 .days button[data-other='true'] {
   color: var(--theme-muted);
 }
-.days [aria-current] span {
+.days [aria-current] > span {
   box-shadow: inset 0 0 0 1px var(--color-primary);
 }
-.days button[aria-pressed='true'] span {
+.days button[aria-pressed='true'] > span {
   color: var(--color-background);
   background: var(--color-primary);
 }
-.meal-dot {
+.meal-dots {
   position: absolute;
+  bottom: 2px;
+  display: flex;
+  gap: 3px;
+}
+.meal-dot {
   width: 5px;
   height: 5px;
   background: light-dark(#277341, #78d791);
   border-radius: 50%;
-  bottom: 2px;
 }
 .days button[aria-pressed='true'] .meal-dot {
   background: light-dark(#a2f2b6, #174427);
+}
+.meal-dot.order-dot {
+  background: light-dark(#946000, #ffcf65);
+}
+.days button[aria-pressed='true'] .meal-dot.order-dot {
+  background: light-dark(#ffdc86, #734800);
 }
 .month-tools {
   height: 28px;
@@ -1634,6 +1644,29 @@ input:not([hidden], [type='radio']) {
   border: 1px solid var(--theme-outline);
   border-radius: 50%;
 }
+.order-add {
+  color: light-dark(#875800, #ffcf65);
+}
+.order-preview {
+  width: min(48%, 180px);
+  margin: 0 auto 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.order-card {
+  position: relative;
+}
+.order-card > button:first-child {
+  width: 100%;
+}
+.dish-grid .order-cancel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 32px;
+  height: 32px;
+  background: var(--color-background);
+}
 .meals .dish-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px 12px;
@@ -1645,6 +1678,9 @@ input:not([hidden], [type='radio']) {
   margin-top: 2px;
   color: var(--theme-muted);
   font-size: 0.78rem;
+}
+.meal-plan.order-label {
+  color: light-dark(#875800, #ffcf65);
 }
 .today-face .meals {
   width: min(640px, 100%);

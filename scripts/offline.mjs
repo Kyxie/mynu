@@ -65,5 +65,28 @@ self.addEventListener('fetch', event => {
     return response
   })())
 })
+self.addEventListener('push', event => {
+  if (!event.data) return
+  const { title, body, url } = event.data.json()
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    icon: '/icon-192.png',
+    data: { url },
+  }))
+})
+self.addEventListener('notificationclick', event => {
+  event.notification.close()
+  const url = new URL(event.notification.data?.url ?? '/', self.location.origin)
+  if (url.origin !== self.location.origin || url.pathname !== '/') return
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    for (const window of windows) {
+      if (new URL(window.url).pathname !== '/') continue
+      const client = await window.navigate(url.href).catch(() => null)
+      if (client) return client.focus()
+    }
+    return self.clients.openWindow(url.href)
+  })())
+})
 `,
 )

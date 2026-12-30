@@ -7,18 +7,40 @@ import {
   type PointerEvent,
   type Ref,
 } from 'react'
-import { CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import {
+  CalendarCheck,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Utensils,
+  X,
+} from 'lucide-react'
 import { DishArtwork } from './DishArtwork'
 import { Button } from './ui/button'
 import { calendarDate, dateKey, monthGrid, moveMonth, type WeekStart } from '@/lib/dates'
 import { messages, type Locale } from '@/lib/locale'
-import { dishCover, mealEaten, photoUrl, slots, type Menu, type Slot, type Meal } from '@/lib/menu'
+import {
+  dishCover,
+  mealEaten,
+  photoUrl,
+  slots,
+  type Dish,
+  type DishOrder,
+  type Menu,
+  type Slot,
+  type Meal,
+} from '@/lib/menu'
 
 type MealProps = {
   locale: Locale
   day: Date
   menu: Menu
   add?: (slot: Slot) => void
+  order?: (slot: Slot) => void
+  cancelOrder: (order: DishOrder) => void
+  viewDish: (dish: Dish) => void
+  userId: string
   edit: (meal: Meal) => void
   busy: boolean
 }
@@ -67,6 +89,7 @@ function CalendarGrid({ locale, weekStart, day, today, select, menu }: GridProps
 
   const selected = dateKey(day)
   const recordedDates = new Set(menu.meals.map((meal) => meal.date))
+  const orderedDates = new Set(menu.orders.map((order) => order.date))
   const grid = monthGrid(day, weekStart)
   const selectedRow = Math.floor(grid.findIndex((date) => dateKey(date) === selected) / 7)
 
@@ -159,6 +182,7 @@ function CalendarGrid({ locale, weekStart, day, today, select, menu }: GridProps
             locale={locale}
             select={select}
             recordedDates={recordedDates}
+            orderedDates={orderedDates}
             visibleRow={week ? selectedRow : undefined}
           />
         </div>
@@ -227,12 +251,14 @@ function MonthDays({
   locale,
   select,
   recordedDates,
+  orderedDates,
   visibleRow,
 }: Pick<GridProps, 'day' | 'today' | 'locale' | 'select'> & {
   ref?: Ref<HTMLDivElement>
   grid: Date[]
   month: Date
   recordedDates: ReadonlySet<string>
+  orderedDates?: ReadonlySet<string>
   visibleRow?: number
 }) {
   const t = messages[locale]
@@ -244,12 +270,19 @@ function MonthDays({
       {grid.map((date, index) => {
         const key = dateKey(date)
         const hasMeals = recordedDates.has(key)
-        const label = fullDate.format(date)
+        const hasOrders = orderedDates?.has(key)
+        const label = [
+          fullDate.format(date),
+          hasMeals ? t.mealsRecorded : '',
+          hasOrders ? t.dishOrders : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
         return (
           <button
             key={key}
             type="button"
-            aria-label={hasMeals ? `${label} · ${t.mealsRecorded}` : label}
+            aria-label={label}
             aria-pressed={key === selected}
             aria-current={todayKey === key ? 'date' : undefined}
             data-other={date.getMonth() !== month.getMonth()}
@@ -258,7 +291,12 @@ function MonthDays({
           >
             <span>
               {date.getDate()}
-              {hasMeals && <i className="meal-dot" aria-hidden />}
+              {(hasMeals || hasOrders) && (
+                <span className="meal-dots" aria-hidden>
+                  {hasMeals && <i className="meal-dot" />}
+                  {hasOrders && <i className="meal-dot order-dot" />}
+                </span>
+              )}
             </span>
           </button>
         )
@@ -394,6 +432,10 @@ function Meals({
   today,
   menu,
   add,
+  order,
+  cancelOrder,
+  viewDish,
+  userId,
   edit,
   busy,
   todayView,
@@ -402,7 +444,9 @@ function Meals({
   const selected = dateKey(day)
   const todayKey = dateKey(today)
   const meals = menu.meals.filter((meal) => meal.date === selected)
-  if (todayView && !meals.length) {
+  const orders = menu.orders.filter((entry) => entry.date === selected)
+  const future = selected > todayKey
+  if (todayView && !meals.length && !orders.length) {
     return (
       <div className="today-empty">
         <img className="artwork" src="/empty-bowl.webp" width="160" height="160" alt="" />
@@ -416,23 +460,38 @@ function Meals({
     <div className="meals">
       {slots.map((slot) => {
         const entries = meals.filter((meal) => meal.slot === slot)
+        const requests = orders.filter((entry) => entry.slot === slot)
         return (
           <section key={slot}>
             <div className="flex min-h-16 items-center justify-between">
               <h2>{t.slots[slot]}</h2>
-              {add && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="meal-add"
-                  aria-label={t.addToSlot(t.slots[slot])}
-                  onClick={() => add(slot)}
-                >
-                  <Plus size={20} strokeWidth={2.5} />
-                </Button>
-              )}
+              <div className="flex items-center">
+                {future && order && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="meal-add order-add"
+                    aria-label={t.orderForSlot(t.slots[slot])}
+                    disabled={busy}
+                    onClick={() => order(slot)}
+                  >
+                    <Utensils size={17} />
+                  </Button>
+                )}
+                {add && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="meal-add"
+                    aria-label={t.addToSlot(t.slots[slot])}
+                    onClick={() => add(slot)}
+                  >
+                    <Plus size={20} strokeWidth={2.5} />
+                  </Button>
+                )}
+              </div>
             </div>
-            {entries.length > 0 && (
+            {(entries.length > 0 || requests.length > 0) && (
               <div className="dish-grid">
                 {entries.map((meal) => {
                   const dish = dishes.get(meal.dish)
@@ -457,6 +516,42 @@ function Meals({
                       <span>{dish.name}</span>
                       {!eaten && <small className="meal-plan">{t.plannedMeal}</small>}
                     </button>
+                  )
+                })}
+                {requests.map((entry) => {
+                  const dish = dishes.get(entry.dish)
+                  if (!dish) return null
+                  const label = t.orderedBy(entry.name)
+                  return (
+                    <div className="order-card" key={`order-${entry.userId}-${entry.dish}`}>
+                      <button
+                        type="button"
+                        aria-label={`${dish.name} · ${label}`}
+                        disabled={busy}
+                        onClick={() => viewDish(dish)}
+                      >
+                        <DishArtwork
+                          cover={dishCover(dish)}
+                          shape={dish.shape}
+                          plate={dish.plate}
+                          crop={dish.crop}
+                        />
+                        <span>{dish.name}</span>
+                        <small className="meal-plan order-label">{label}</small>
+                      </button>
+                      {future && entry.userId === userId && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="order-cancel"
+                          aria-label={t.cancelOrder(dish.name)}
+                          disabled={busy}
+                          onClick={() => cancelOrder(entry)}
+                        >
+                          <X size={16} />
+                        </Button>
+                      )}
+                    </div>
                   )
                 })}
               </div>

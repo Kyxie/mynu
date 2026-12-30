@@ -25,6 +25,14 @@ func Open(dataDir, photoDir string, config Config) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	pushSubject := config.Origin
+	if !config.Secure {
+		pushSubject = config.AdminEmail
+	}
+	push, err := service.NewPush(config.VAPIDPublicKey, config.VAPIDPrivateKey, pushSubject)
+	if err != nil {
+		return nil, err
+	}
 	for _, dir := range []string{dataDir, photoDir} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return nil, err
@@ -34,7 +42,7 @@ func Open(dataDir, photoDir string, config Config) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	app := service.New(database, photoDir, config.Origin, config.SendMail)
+	app := service.New(database, photoDir, config.Origin, config.SendMail, push)
 	authentication, err := auth.New(database.DB, auth.Config{
 		CookieName: "mynu_session", Secure: config.Secure, SendLoginCode: app.SendLoginCode,
 	})

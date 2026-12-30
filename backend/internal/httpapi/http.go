@@ -37,6 +37,9 @@ func Handler(app *service.Service, authentication *auth.Service, assets fs.FS, c
 	mux.HandleFunc("GET /api/account", s.authenticated(s.account))
 	mux.HandleFunc("PATCH /api/account", s.authenticated(s.updateAccount))
 	mux.HandleFunc("PATCH /api/account/preferences", s.authenticated(s.updatePreferences))
+	mux.HandleFunc("GET /api/account/push", s.authenticated(s.pushSettings))
+	mux.HandleFunc("PUT /api/account/push", s.authenticated(s.enablePush))
+	mux.HandleFunc("DELETE /api/account/push", s.authenticated(s.removePush))
 	mux.HandleFunc("DELETE /api/account", s.authenticated(s.deleteAccount))
 	mux.HandleFunc("GET /api/account/avatar/{id}", s.authenticated(s.accountAvatar))
 	mux.HandleFunc("GET /api/admin/users", s.authenticated(s.accounts))
@@ -69,6 +72,8 @@ func Handler(app *service.Service, authentication *auth.Service, assets fs.FS, c
 	mux.HandleFunc("DELETE /api/menus/{menu}/dishes/{id}", s.authenticated(s.deleteDish))
 	mux.HandleFunc("PUT /api/menus/{menu}/meals/{date}/{slot}/{id}", s.authenticated(s.changeMeal(service.AddMeal)))
 	mux.HandleFunc("DELETE /api/menus/{menu}/meals/{date}/{slot}/{id}", s.authenticated(s.changeMeal(service.RemoveMeal)))
+	mux.HandleFunc("PUT /api/menus/{menu}/orders/{date}/{slot}/{id}", s.authenticated(s.changeDishOrder))
+	mux.HandleFunc("DELETE /api/menus/{menu}/orders/{date}/{slot}/{id}", s.authenticated(s.changeDishOrder))
 	mux.HandleFunc("GET /api/photos/{id}", s.authenticated(s.photo))
 	mux.HandleFunc("GET /api/backups/export", s.authenticated(s.exportBackup))
 	mux.HandleFunc("PUT /api/backups/import/{id}", s.authenticated(s.uploadBackup))
@@ -132,8 +137,10 @@ func writeError(w http.ResponseWriter, err error) {
 	}
 	var status int
 	switch appError {
-	case service.ErrInvalidName, service.ErrInvalidDish, service.ErrInvalidMeal, service.ErrInvalidEmail, service.ErrInvalidBackup:
+	case service.ErrInvalidName, service.ErrInvalidDish, service.ErrInvalidMeal, service.ErrInvalidEmail, service.ErrInvalidBackup, service.ErrInvalidPush:
 		status = http.StatusBadRequest
+	case service.ErrPushUnavailable:
+		status = http.StatusServiceUnavailable
 	case service.ErrSignInRequired:
 		status = http.StatusUnauthorized
 	case service.ErrAdminRequired, service.ErrAdminAccount, service.ErrInvitationRequired:
