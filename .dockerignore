@@ -6,6 +6,5 @@ frontend/dist
 docs/art/CodeNewRoman.zip
 docs/art/hanchanhuoheiti.otf
 photos
-backend/static/*.html
-backend/static/assets
+backend/static
 *.log

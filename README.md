@@ -49,7 +49,6 @@ Generate a cover from the dish editor and accept the preview before saving. With
 ## Planned features
 
 - **Dish requests.** Let a shared-menu member request a dish and let the menu owner schedule it.
-- **App icons.** The browser favicon and PWA installation icons are pending new artwork.
 
 ## Development
 

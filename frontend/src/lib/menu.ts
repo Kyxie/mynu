@@ -32,7 +32,7 @@ export const plates = [
 export type DishShape = (typeof shapes)[number]
 export type Plate = (typeof plates)[number]
 export type PhotoCrop = { x: number; y: number; zoom: number; aspect: number }
-export type DishDetails = {
+type DishDetails = {
   shape: DishShape
   plate: Plate
   tags: string[]
