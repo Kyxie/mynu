@@ -1,9 +1,18 @@
-import { useId, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { CalendarClock, ChevronLeft, ChevronRight, Plus, Utensils } from 'lucide-react'
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type Ref,
+} from 'react'
+import { CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { DishArtwork } from './DishArtwork'
 import { Button } from './ui/button'
-import { dateKey, monthGrid, moveMonth, type WeekStart } from '@/lib/dates'
+import { calendarDate, dateKey, monthGrid, moveMonth, type WeekStart } from '@/lib/dates'
 import { messages, type Locale } from '@/lib/locale'
-import { mealEaten, photoUrl, slots, type Menu, type Slot, type Meal } from '@/lib/menu'
+import { dishCover, mealEaten, photoUrl, slots, type Menu, type Slot, type Meal } from '@/lib/menu'
 
 type MealProps = {
   locale: Locale
@@ -57,18 +66,13 @@ function CalendarGrid({ locale, weekStart, day, today, select, menu }: GridProps
   const swipe = useRef<{ x: number; y: number } | null>(null)
 
   const selected = dateKey(day)
-  const todayKey = dateKey(today)
-  const dates = new Set(menu.meals.map((meal) => meal.date))
+  const recordedDates = new Set(menu.meals.map((meal) => meal.date))
   const grid = monthGrid(day, weekStart)
   const selectedRow = Math.floor(grid.findIndex((date) => dateKey(date) === selected) / 7)
-  const weekdays = new Intl.DateTimeFormat(locale, {
-    weekday: locale === 'en' ? 'narrow' : 'short',
-  })
-  const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: 'long' })
 
   function navigate(by: number) {
     if (week) {
-      select(new Date(day.getFullYear(), day.getMonth(), day.getDate() + by * 7))
+      select(moveDay(day, by * 7))
     } else {
       select(moveMonth(day, by))
     }
@@ -144,35 +148,19 @@ function CalendarGrid({ locale, weekStart, day, today, select, menu }: GridProps
           swipe.current = null
         }}
       >
-        <div className="weekdays" aria-hidden>
-          {grid.slice(0, 7).map((date) => (
-            <span key={date.getDay()}>{weekdays.format(date)}</span>
-          ))}
-        </div>
+        <Weekdays grid={grid} locale={locale} />
         <div className="days-viewport" id={daysId} ref={viewport}>
-          <div className="days" ref={days}>
-            {grid.map((date, index) => {
-              const key = dateKey(date)
-              const hasMeals = dates.has(key)
-              const label = fullDate.format(date)
-              return (
-                <button
-                  key={key}
-                  aria-label={hasMeals ? `${label} · ${t.mealsRecorded}` : label}
-                  aria-pressed={key === selected}
-                  aria-current={todayKey === key ? 'date' : undefined}
-                  data-other={date.getMonth() !== day.getMonth()}
-                  inert={week && Math.floor(index / 7) !== selectedRow}
-                  onClick={() => select(date)}
-                >
-                  <span>
-                    {date.getDate()}
-                    {hasMeals && <i aria-hidden />}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
+          <MonthDays
+            ref={days}
+            grid={grid}
+            month={day}
+            day={day}
+            today={today}
+            locale={locale}
+            select={select}
+            recordedDates={recordedDates}
+            visibleRow={week ? selectedRow : undefined}
+          />
         </div>
       </div>
       <div className="month-tools">
@@ -213,6 +201,193 @@ function CalendarGrid({ locale, weekStart, day, today, select, menu }: GridProps
   )
 }
 
+function moveDay(day: Date, by: number) {
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + by)
+}
+
+function Weekdays({ grid, locale }: { grid: Date[]; locale: Locale }) {
+  const weekdays = new Intl.DateTimeFormat(locale, {
+    weekday: locale === 'en' ? 'narrow' : 'short',
+  })
+  return (
+    <div className="weekdays" aria-hidden>
+      {grid.slice(0, 7).map((date) => (
+        <span key={date.getDay()}>{weekdays.format(date)}</span>
+      ))}
+    </div>
+  )
+}
+
+function MonthDays({
+  ref,
+  grid,
+  month,
+  day,
+  today,
+  locale,
+  select,
+  recordedDates,
+  visibleRow,
+}: Pick<GridProps, 'day' | 'today' | 'locale' | 'select'> & {
+  ref?: Ref<HTMLDivElement>
+  grid: Date[]
+  month: Date
+  recordedDates: ReadonlySet<string>
+  visibleRow?: number
+}) {
+  const t = messages[locale]
+  const selected = dateKey(day)
+  const todayKey = dateKey(today)
+  const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: 'long' })
+  return (
+    <div className="days" ref={ref}>
+      {grid.map((date, index) => {
+        const key = dateKey(date)
+        const hasMeals = recordedDates.has(key)
+        const label = fullDate.format(date)
+        return (
+          <button
+            key={key}
+            type="button"
+            aria-label={hasMeals ? `${label} · ${t.mealsRecorded}` : label}
+            aria-pressed={key === selected}
+            aria-current={todayKey === key ? 'date' : undefined}
+            data-other={date.getMonth() !== month.getMonth()}
+            inert={visibleRow !== undefined && Math.floor(index / 7) !== visibleRow}
+            onClick={() => select(date)}
+          >
+            <span>
+              {date.getDate()}
+              {hasMeals && <i className="meal-dot" aria-hidden />}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export function MealDatePicker({
+  day,
+  today,
+  locale,
+  weekStart,
+  meals,
+  select,
+}: Omit<GridProps, 'menu'> & { meals: Meal[] }) {
+  const t = messages[locale]
+  const [month, setMonth] = useState<Date | null>(null)
+  const datesId = useId()
+  const picker = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const selected = dateKey(day)
+  const todayKey = dateKey(today)
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' })
+  const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: 'long' })
+  const grid = month ? monthGrid(month, weekStart) : []
+  const monthTitle = month
+    ? new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(month)
+    : ''
+
+  useLayoutEffect(() => {
+    if (month) picker.current?.scrollIntoView({ block: 'nearest' })
+  }, [month])
+
+  function navigate(by: number) {
+    if (month) setMonth(moveMonth(month, by))
+    else select(moveDay(day, by * 7))
+  }
+
+  function pick(date: Date) {
+    select(date)
+    setMonth(null)
+    trigger.current?.focus()
+  }
+
+  return (
+    <div className="dish-date" data-expanded={Boolean(month)} ref={picker}>
+      <div className="dish-date-controls">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={month ? t.previousMonth : t.previousWeek}
+          onClick={() => navigate(-1)}
+        >
+          <ChevronLeft size={19} />
+        </Button>
+        <Button
+          ref={trigger}
+          className="dish-date-picker"
+          variant="ghost"
+          size="custom"
+          aria-label={`${t.selectMealDate} · ${monthTitle || fullDate.format(day)}`}
+          aria-expanded={Boolean(month)}
+          aria-controls={datesId}
+          onClick={() => setMonth(month ? null : day)}
+        >
+          <CalendarDays size={18} aria-hidden />
+          <span aria-live="polite">{monthTitle || calendarDate(day, locale)}</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={month ? t.nextMonth : t.nextWeek}
+          onClick={() => navigate(1)}
+        >
+          <ChevronRight size={19} />
+        </Button>
+      </div>
+      <div id={datesId}>
+        {month ? (
+          <>
+            <Weekdays grid={grid} locale={locale} />
+            <MonthDays
+              grid={grid}
+              month={month}
+              day={day}
+              today={today}
+              locale={locale}
+              select={pick}
+              recordedDates={new Set(meals.map((meal) => meal.date))}
+            />
+            {!grid.some((date) => dateKey(date) === todayKey) && (
+              <Button
+                className="dish-date-today"
+                variant="ghost"
+                size="icon"
+                aria-label={t.today}
+                onClick={() => pick(today)}
+              >
+                <CalendarCheck size={19} />
+              </Button>
+            )}
+          </>
+        ) : (
+          <div className="dish-days">
+            {Array.from({ length: 7 }, (_, index) => {
+              const date = moveDay(day, index - 3)
+              const key = dateKey(date)
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-label={fullDate.format(date)}
+                  aria-pressed={key === selected}
+                  aria-current={key === todayKey ? 'date' : undefined}
+                  onClick={() => select(date)}
+                >
+                  <span>{weekday.format(date)}</span>
+                  <strong>{date.getDate()}</strong>
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function Meals({
   locale,
   day,
@@ -239,50 +414,54 @@ function Meals({
   const dishes = new Map(menu.dishes.map((dish) => [dish.id, dish]))
   return (
     <div className="meals">
-      {slots.map((slot) => (
-        <section key={slot}>
-          <div className="flex min-h-16 items-center justify-between">
-            <h2>{t.slots[slot]}</h2>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="meal-add"
-              aria-label={t.addToSlot(t.slots[slot])}
-              onClick={() => add(slot)}
-            >
-              <Plus size={20} strokeWidth={2.5} />
-            </Button>
-          </div>
-          {meals
-            .filter((meal) => meal.slot === slot)
-            .map((meal) => {
-              const dish = dishes.get(meal.dish)
-              if (!dish) return null
-              const eaten = mealEaten(meal, todayKey)
-              return (
-                <button
-                  type="button"
-                  className="meal"
-                  key={meal.dish}
-                  disabled={busy}
-                  onClick={() => edit(meal)}
-                >
-                  {meal.photo && eaten ? (
-                    <img src={photoUrl(meal.photo)} alt="" />
-                  ) : (
-                    <span className="meal-placeholder">
-                      {eaten ? <Utensils size={20} /> : <CalendarClock size={20} />}
-                    </span>
-                  )}
-                  <span className="meal-label">
-                    <strong>{dish.name}</strong>
-                    <small>{eaten ? t.eatenMeal : t.plannedMeal}</small>
-                  </span>
-                </button>
-              )
-            })}
-        </section>
-      ))}
+      {slots.map((slot) => {
+        const entries = meals.filter((meal) => meal.slot === slot)
+        return (
+          <section key={slot}>
+            <div className="flex min-h-16 items-center justify-between">
+              <h2>{t.slots[slot]}</h2>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="meal-add"
+                aria-label={t.addToSlot(t.slots[slot])}
+                onClick={() => add(slot)}
+              >
+                <Plus size={20} strokeWidth={2.5} />
+              </Button>
+            </div>
+            {entries.length > 0 && (
+              <div className="dish-grid">
+                {entries.map((meal) => {
+                  const dish = dishes.get(meal.dish)
+                  if (!dish) return null
+                  const eaten = mealEaten(meal, todayKey)
+                  const cover = dishCover(dish)
+                  const mealPhoto = meal.photo && eaten ? photoUrl(meal.photo) : undefined
+                  return (
+                    <button
+                      type="button"
+                      key={meal.dish}
+                      aria-label={`${dish.name} · ${eaten ? t.eatenMeal : t.plannedMeal}`}
+                      disabled={busy}
+                      onClick={() => edit(meal)}
+                    >
+                      <DishArtwork
+                        cover={cover ?? mealPhoto}
+                        shape={dish.shape}
+                        plate={dish.plate}
+                        crop={cover ? dish.crop : undefined}
+                      />
+                      <span>{dish.name}</span>
+                      {!eaten && <small className="meal-plan">{t.plannedMeal}</small>}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+        )
+      })}
     </div>
   )
 }

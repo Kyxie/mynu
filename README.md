@@ -22,7 +22,7 @@ Open the profile card in Settings to change your name or avatar, sign out, or de
 
 Add a dish by entering its name in the editor. Choose a plate and photo shape, set an optional cover, and add tags, ingredients, and notes with up to six photos. After adding a cover or meal photo, drag to reframe, pinch to zoom, or use the zoom slider. A dish cover keeps its original image and stores the crop separately so it can be adjusted later. The menu shows each dish on its plate. Filter the menu by tag or search dish names, tags, and ingredients.
 
-Open a dish and choose a day and meal slot to add it to the calendar. Future entries show as planned and become eaten on their device-local calendar date. An owner can mark a plan as eaten early. Each meal entry can have its own optional photo. The calendar shows that meal's photo, and the dish cover stays on the menu and dish detail. Shared menu members can see dish details, covers, and note photos. Calendar entries and meal photos are visible to the owner.
+Open a dish and choose a day and meal slot to add it to the calendar. Future entries show as planned and become eaten on their device-local calendar date. An owner can mark a plan as eaten early. The calendar shows dishes on their plates, using the dish cover when available. Each meal entry can have its own optional photo, available when editing the meal and shown on the plate when the dish has no cover. Shared menu members can see dish details, covers, and note photos. Calendar entries and meal photos are visible to the owner.
 
 ## AI dish covers
 

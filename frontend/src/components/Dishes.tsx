@@ -1,9 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import {
-  CalendarDays,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Crop,
   Ellipsis,
   ImagePlus,
@@ -17,8 +15,9 @@ import {
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import { Button } from './ui/button'
 import { DrawerTitle } from './ui/drawer'
+import { MealDatePicker } from './Calendar'
 import { DishArtwork, plateUrl, ShapeIcon } from './DishArtwork'
-import { calendarDate, dateKey } from '@/lib/dates'
+import { calendarDate, dateKey, type WeekStart } from '@/lib/dates'
 import { messages, type Locale } from '@/lib/locale'
 import {
   dishCover,
@@ -38,42 +37,46 @@ export function DishGrid({
   dishes,
   choose,
   selected = [],
+  eatenLabel,
 }: {
   dishes: Dish[]
   choose: (dish: Dish) => void
   selected?: string[]
+  eatenLabel?: (dishId: string) => string | undefined
 }) {
   return (
     <div className="dish-grid">
-      {dishes.map((dish) => (
-        <button
-          type="button"
-          key={dish.id}
-          disabled={selected.includes(dish.id)}
-          onClick={() => choose(dish)}
-        >
-          <DishArtwork
-            cover={dishCover(dish)}
-            shape={dish.shape}
-            plate={dish.plate}
-            crop={dish.crop}
-          />
-          <span>{dish.name}</span>
-          {selected.includes(dish.id) && (
-            <Check className="absolute top-2 right-2 rounded-full bg-primary p-1 text-background" />
-          )}
-        </button>
-      ))}
+      {dishes.map((dish) => {
+        const eaten = eatenLabel?.(dish.id)
+        const chosen = selected.includes(dish.id)
+        return (
+          <button type="button" key={dish.id} disabled={chosen} onClick={() => choose(dish)}>
+            <DishArtwork
+              cover={dishCover(dish)}
+              shape={dish.shape}
+              plate={dish.plate}
+              crop={dish.crop}
+            />
+            <span>{dish.name}</span>
+            {eaten && <small className="dish-eaten-count">{eaten}</small>}
+            {chosen && (
+              <Check className="absolute top-2 right-2 rounded-full bg-primary p-1 text-background" />
+            )}
+          </button>
+        )
+      })}
     </div>
   )
 }
 
 export function MenuDishes({
   dishes,
+  eatenCounts,
   locale,
   choose,
 }: {
   dishes: Dish[]
+  eatenCounts: ReadonlyMap<string, number>
   locale: Locale
   choose: (dish: Dish) => void
 }) {
@@ -81,6 +84,9 @@ export function MenuDishes({
   const [selectedTag, setSelectedTag] = useState('')
   const [search, setSearch] = useState(false)
   const [query, setQuery] = useState('')
+  const searchFieldId = useId()
+  const searchButton = useRef<HTMLButtonElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
   const tags = Array.from(new Set(dishes.flatMap((dish) => dish.tags ?? []))).sort((a, b) =>
     a.localeCompare(b, locale),
   )
@@ -97,51 +103,86 @@ export function MenuDishes({
   return (
     <>
       <div className="menu-filters">
-        <Button
-          variant="glass"
-          size="icon"
-          aria-label={search ? t.closeSearch : t.searchDishes}
-          aria-expanded={search}
-          onClick={() => {
-            setSearch(!search)
-            if (search) setQuery('')
+        <div
+          className="menu-search glass"
+          data-expanded={search}
+          data-filtered={Boolean(term)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setSearch(false)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && search && !event.nativeEvent.isComposing) {
+              setSearch(false)
+              searchButton.current?.focus({ preventScroll: true })
+            }
           }}
         >
-          {search ? <X size={20} /> : <Search size={20} />}
-        </Button>
-        <div className="menu-tags">
-          <button
-            type="button"
-            className="dish-chip glass"
-            aria-pressed={!tag}
-            onClick={() => setSelectedTag('')}
-          >
-            {t.allDishes(dishes.length)}
-          </button>
-          {tags.map((value) => (
-            <button
-              type="button"
-              key={value}
-              className="dish-chip glass"
-              aria-pressed={value === tag}
-              onClick={() => setSelectedTag(value)}
-            >
-              {value}
-            </button>
-          ))}
-        </div>
-        {search && (
-          <input
-            type="search"
-            autoFocus
+          <Button
+            ref={searchButton}
+            variant="ghost"
+            size="icon"
             aria-label={t.searchDishes}
-            placeholder={t.searchDishes}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
+            aria-expanded={search}
+            aria-controls={searchFieldId}
+            onPointerDown={(event) => {
+              if (search) event.preventDefault()
+            }}
+            onClick={() => {
+              if (!search) flushSync(() => setSearch(true))
+              searchInput.current?.focus({ preventScroll: true })
+            }}
+          >
+            <Search size={20} />
+          </Button>
+          <div className="menu-search-field" id={searchFieldId} inert={!search}>
+            <input
+              ref={searchInput}
+              type="search"
+              aria-label={t.searchDishes}
+              placeholder={t.searchDishes}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {query && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t.clearSearch}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setQuery('')
+                  searchInput.current?.focus({ preventScroll: true })
+                }}
+              >
+                <X size={18} />
+              </Button>
+            )}
+          </div>
+        </div>
+        {tags.length > 0 && (
+          <div className="menu-tags" inert={search}>
+            {tags.map((value) => (
+              <button
+                type="button"
+                key={value}
+                className="dish-chip glass"
+                aria-pressed={value === tag}
+                onClick={() => setSelectedTag(value === tag ? '' : value)}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
         )}
       </div>
-      <DishGrid dishes={visible} choose={choose} />
+      <DishGrid
+        dishes={visible}
+        choose={choose}
+        eatenLabel={(id) => {
+          const count = eatenCounts.get(id)
+          return count ? t.eatenCount(count) : undefined
+        }}
+      />
       {!visible.length && (
         <p className="app-alert" role="status">
           {t.noMatchingDishes}
@@ -446,6 +487,7 @@ export function DishDetail({
   locale,
   day,
   today,
+  weekStart,
   select,
   meals,
   schedule,
@@ -457,6 +499,7 @@ export function DishDetail({
   locale: Locale
   day: Date
   today: Date
+  weekStart: WeekStart
   select: (day: Date) => void
   meals: Meal[]
   schedule?: (slot: Slot) => void
@@ -466,11 +509,8 @@ export function DishDetail({
 }) {
   const t = messages[locale]
   const [confirming, confirm] = useState(false)
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' })
-  const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: 'long' })
   const selected = dateKey(day)
   const todayKey = dateKey(today)
-  const week = Array.from({ length: 7 }, (_, index) => moveDay(day, index - 3))
   return (
     <div className="dish-detail">
       <div className="dish-heading">
@@ -560,57 +600,14 @@ export function DishDetail({
       ) : null}
       {schedule && (
         <section className="dish-schedule" aria-label={t.calendar}>
-          <div className="dish-date-controls">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t.previousWeek}
-              onClick={() => select(moveDay(day, -7))}
-            >
-              <ChevronLeft size={19} />
-            </Button>
-            <label className="dish-date-picker">
-              <CalendarDays size={18} aria-hidden />
-              <span>{calendarDate(day, locale)}</span>
-              <input
-                type="date"
-                aria-label={t.selectMealDate}
-                value={selected}
-                onChange={(event) => {
-                  if (event.target.value) {
-                    const next = new Date(event.target.value + 'T00:00:00')
-                    if (!Number.isNaN(next.getTime())) select(next)
-                  }
-                }}
-              />
-            </label>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t.nextWeek}
-              onClick={() => select(moveDay(day, 7))}
-            >
-              <ChevronRight size={19} />
-            </Button>
-          </div>
-          <div className="dish-days">
-            {week.map((date) => {
-              const key = dateKey(date)
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  aria-label={fullDate.format(date)}
-                  aria-pressed={key === selected}
-                  aria-current={key === todayKey ? 'date' : undefined}
-                  onClick={() => select(date)}
-                >
-                  <span>{weekday.format(date)}</span>
-                  <strong>{date.getDate()}</strong>
-                </button>
-              )
-            })}
-          </div>
+          <MealDatePicker
+            locale={locale}
+            day={day}
+            today={today}
+            weekStart={weekStart}
+            meals={meals}
+            select={select}
+          />
           <div className="dish-slots">
             {slots.map((slot) => {
               const entry = meals.find(
@@ -634,12 +631,6 @@ export function DishDetail({
       )}
     </div>
   )
-}
-
-function moveDay(day: Date, offset: number) {
-  const next = new Date(day)
-  next.setDate(day.getDate() + offset)
-  return next
 }
 
 export function MealEditor({

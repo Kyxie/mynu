@@ -10,6 +10,7 @@ import {
   GalleryVerticalEnd,
   Plus,
   RefreshCw,
+  Utensils,
 } from 'lucide-react'
 import { Alert } from './components/ui/alert'
 import { Button } from './components/ui/button'
@@ -40,6 +41,7 @@ import {
 import {
   dishDraft,
   dishDetails,
+  mealEaten,
   preparePhoto,
   photoUrl,
   renderPhotoCrop,
@@ -63,6 +65,7 @@ type SettingsPage =
   | '#settings/admin'
   | '#settings/admin/users'
 type PageSlide = 'forward' | 'back'
+type DishSort = 'newest' | 'mostEaten' | 'alphabetical'
 
 function settingsPage(admin: boolean) {
   const hash = window.location.hash
@@ -158,15 +161,20 @@ function Navigation({
 }
 
 function SortMenu({
-  alpha,
+  order,
   sort,
   locale,
 }: {
-  alpha: boolean
-  sort: (value: boolean) => void
+  order: DishSort
+  sort: (value: DishSort) => void
   locale: Locale
 }) {
   const t = messages[locale]
+  const options = [
+    { value: 'newest', label: t.newestFirst, Icon: Clock3 },
+    { value: 'mostEaten', label: t.mostEaten, Icon: Utensils },
+    { value: 'alphabetical', label: 'A-Z', Icon: ArrowDownAZ },
+  ] as const
   return (
     <Dropdown.Root>
       <Dropdown.Trigger asChild>
@@ -176,13 +184,17 @@ function SortMenu({
       </Dropdown.Trigger>
       <Dropdown.Portal>
         <Dropdown.Content align="end" sideOffset={8} className="action-menu glass">
-          {[false, true].map((value) => (
-            <Dropdown.Item key={String(value)} onSelect={() => sort(value)}>
-              {value ? <ArrowDownAZ size={18} /> : <Clock3 size={18} />}
-              {value ? t.name : t.newestFirst}
-              {value === alpha && <Check className="ml-auto" size={16} />}
-            </Dropdown.Item>
-          ))}
+          <Dropdown.RadioGroup value={order}>
+            {options.map(({ value, label, Icon }) => (
+              <Dropdown.RadioItem key={value} value={value} onSelect={() => sort(value)}>
+                <Icon size={18} aria-hidden />
+                {label}
+                <Dropdown.ItemIndicator asChild>
+                  <Check className="ml-auto" size={16} aria-hidden />
+                </Dropdown.ItemIndicator>
+              </Dropdown.RadioItem>
+            ))}
+          </Dropdown.RadioGroup>
         </Dropdown.Content>
       </Dropdown.Portal>
     </Dropdown.Root>
@@ -232,7 +244,7 @@ function Workspace({
   const [today, setToday] = useState(() => new Date())
   const [day, select] = useState(today)
   const mealDay = todayView ? today : day
-  const [alpha, sort] = useState(false)
+  const [order, sort] = useState<DishSort>('newest')
   const [panel, open] = useState<Panel | null>(null)
   const [dishId, setDishId] = useState<string>()
   const [detailDay, setDetailDay] = useState(today)
@@ -659,9 +671,19 @@ function Workspace({
     )
   }
 
-  const dishes = alpha
-    ? menu.dishes.toSorted((a, b) => a.name.localeCompare(b.name, locale))
-    : menu.dishes
+  const todayKey = dateKey(today)
+  const eatenCounts = new Map<string, number>()
+  for (const meal of menu.meals) {
+    if (mealEaten(meal, todayKey)) {
+      eatenCounts.set(meal.dish, (eatenCounts.get(meal.dish) ?? 0) + 1)
+    }
+  }
+  let dishes = menu.dishes
+  if (order === 'mostEaten') {
+    dishes = dishes.toSorted((a, b) => (eatenCounts.get(b.id) ?? 0) - (eatenCounts.get(a.id) ?? 0))
+  } else if (order === 'alphabetical') {
+    dishes = dishes.toSorted((a, b) => a.name.localeCompare(b.name, locale))
+  }
   const croppingMeal = panel === 'crop' && photoDestination.current === 'meal'
   const cropTarget = croppingMeal ? record?.image : editor?.cover
   const message = error ? (
@@ -829,7 +851,7 @@ function Workspace({
               {todayView ? <CalendarDays size={21} /> : <GalleryVerticalEnd size={21} />}
             </Button>
           ) : (
-            <SortMenu alpha={alpha} sort={sort} locale={locale} />
+            <SortMenu order={order} sort={sort} locale={locale} />
           )}
           <Button
             ref={avatar}
@@ -881,7 +903,12 @@ function Workspace({
               }}
             />
           ) : dishes.length ? (
-            <MenuDishes dishes={dishes} locale={locale} choose={showDish} />
+            <MenuDishes
+              dishes={dishes}
+              eatenCounts={eatenCounts}
+              locale={locale}
+              choose={showDish}
+            />
           ) : active.owner ? (
             <EmptyMenu add={() => editDish()} locale={locale} />
           ) : (
@@ -986,6 +1013,7 @@ function Workspace({
               locale={locale}
               day={detailDay}
               today={today}
+              weekStart={weekStart}
               select={setDetailDay}
               meals={menu.meals}
               busy={busy}
