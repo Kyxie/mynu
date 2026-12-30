@@ -303,23 +303,29 @@ function Workspace({
     document.documentElement.lang = locale
   }, [locale])
 
-  const navigateSettings = useCallback((page: SettingsPage | null) => {
+  const navigateSettings = useCallback((page: SettingsPage | null, nativeSlide = false) => {
     const previous = settingsTarget.current
     if (page === previous) return
     settingsTarget.current = page
 
-    const previousDepth = previous?.split('/').length ?? 0
-    const nextDepth = page?.split('/').length ?? 0
-    const direction = nextDepth < previousDepth ? 'back' : 'forward'
     const root = document.documentElement
     viewTransition.current?.skipTransition()
     viewTransition.current = null
     delete root.dataset.settingsSlide
 
+    if (nativeSlide) {
+      // Commit the destination before the browser hands off from its swipe preview.
+      flushSync(() => setSettings({ page }))
+      return
+    }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setSettings({ page })
       return
     }
+
+    const previousDepth = previous?.split('/').length ?? 0
+    const nextDepth = page?.split('/').length ?? 0
+    const direction = nextDepth < previousDepth ? 'back' : 'forward'
     if (!document.startViewTransition) {
       setSettings({ page, slide: direction })
       return
@@ -340,7 +346,8 @@ function Workspace({
   }, [])
 
   useEffect(() => {
-    const sync = () => navigateSettings(settingsPage(user.admin, canViewSummary))
+    const sync = (event: PopStateEvent) =>
+      navigateSettings(settingsPage(user.admin, canViewSummary), event.hasUAVisualTransition)
     window.addEventListener('popstate', sync)
     return () => window.removeEventListener('popstate', sync)
   }, [navigateSettings, user.admin, canViewSummary])
