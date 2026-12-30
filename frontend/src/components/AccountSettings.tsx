@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Pencil, Save } from 'lucide-react'
+import { Camera, Pencil } from 'lucide-react'
 import { ActionSheet } from './ManageMenu'
+import { PhotoCropEditor } from './PhotoCrop'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
+import { Drawer, DrawerContent } from './ui/drawer'
 import { accountError, avatarUrl, type User } from '@/lib/account'
 import { messages, type Locale } from '@/lib/locale'
 import { RequestError, request } from '@/lib/api'
-import { preparePhoto } from '@/lib/menu'
+import { preparePhoto, renderPhotoCrop, type PhotoCrop } from '@/lib/menu'
 import { photoPickerAccept } from '@/lib/photo-format'
 
 export function AccountSettings({
@@ -24,36 +26,44 @@ export function AccountSettings({
 }) {
   const t = messages[locale]
   const input = useRef<HTMLInputElement>(null)
-  const preview = useRef<HTMLImageElement>(null)
-  const [photo, setPhoto] = useState<Blob>()
+  const camera = useRef<HTMLButtonElement>(null)
+  const [file, setFile] = useState<File>()
+  const [photo, setPhoto] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [sheet, setSheet] = useState<'rename' | 'delete'>()
   const [error, setError] = useState<string>()
+  const controlsDisabled = busy || (!!file && !photo)
 
   useEffect(() => {
-    const image = preview.current
-    if (!photo || !image) return
-    const url = URL.createObjectURL(photo)
-    image.src = url
-    return () => URL.revokeObjectURL(url)
-  }, [photo])
+    if (!file) return
+    let active = true
+    let url: string | undefined
+    void preparePhoto(file)
+      .then((blob) => {
+        if (!active) return
+        url = URL.createObjectURL(blob)
+        setPhoto(url)
+      })
+      .catch(() => {
+        if (!active) return
+        setFile(undefined)
+        setError(t.photoOpenFailed)
+      })
+    return () => {
+      active = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [file, t.photoOpenFailed])
 
   function handleError(error: unknown) {
     if (error instanceof RequestError && error.status === 401) expired()
     else setError(accountError(error, locale))
   }
 
-  async function choosePhoto(file?: File) {
-    if (!file) return
+  function closeCrop() {
+    setFile(undefined)
+    setPhoto(undefined)
     setError(undefined)
-    setBusy(true)
-    try {
-      setPhoto(await preparePhoto(file, 512))
-    } catch {
-      setError(t.photoOpenFailed)
-    } finally {
-      setBusy(false)
-    }
   }
 
   async function saveProfile(form: FormData) {
@@ -65,15 +75,15 @@ export function AccountSettings({
     }
   }
 
-  async function saveAvatar() {
+  async function saveAvatar(crop: PhotoCrop) {
     if (!photo || busy) return
-    const form = new FormData()
-    form.set('photo', photo, 'avatar.jpg')
     setBusy(true)
     setError(undefined)
     try {
+      const form = new FormData()
+      form.set('photo', await renderPhotoCrop(photo, crop, 512), 'avatar.jpg')
       await saveProfile(form)
-      setPhoto(undefined)
+      closeCrop()
     } catch (error) {
       handleError(error)
     } finally {
@@ -85,48 +95,33 @@ export function AccountSettings({
     <>
       <div className="settings-group account-profile">
         <div className="account-avatar-control">
-          <img
-            ref={preview}
-            className="settings-avatar"
-            src={photo ? undefined : avatarUrl(user)}
-            width="84"
-            height="84"
-            alt=""
-          />
+          <img className="settings-avatar" src={avatarUrl(user)} width="84" height="84" alt="" />
           <input
             ref={input}
             type="file"
             accept={photoPickerAccept}
             hidden
             onChange={(event) => {
-              void choosePhoto(event.target.files?.[0])
+              const selected = event.target.files?.[0]
               event.target.value = ''
+              if (!selected) return
+              setError(undefined)
+              setFile(selected)
             }}
           />
           <Button
+            ref={camera}
             size="icon"
             variant="ghost"
             className="account-camera-button"
             aria-label={t.changeAvatar}
-            disabled={busy}
+            disabled={controlsDisabled}
             onClick={() => input.current?.click()}
           >
             <span className="glass account-camera-badge">
               <Camera size={16} aria-hidden />
             </span>
           </Button>
-          {photo && (
-            <Button
-              size="icon"
-              variant="glass"
-              className="account-avatar-save"
-              aria-label={t.save}
-              disabled={busy}
-              onClick={() => void saveAvatar()}
-            >
-              <Save size={17} aria-hidden />
-            </Button>
-          )}
         </div>
         <div className="account-name">
           <span>{t.username}</span>
@@ -135,7 +130,7 @@ export function AccountSettings({
             size="icon"
             variant="ghost"
             aria-label={t.editUsername}
-            disabled={busy}
+            disabled={controlsDisabled}
             onClick={() => {
               setError(undefined)
               setSheet('rename')
@@ -148,7 +143,7 @@ export function AccountSettings({
       <div className="account-settings-actions">
         <Button
           variant="outline"
-          disabled={busy}
+          disabled={controlsDisabled}
           onClick={async () => {
             setBusy(true)
             setError(undefined)
@@ -166,7 +161,7 @@ export function AccountSettings({
         <Button
           variant="ghost"
           className="menu-delete"
-          disabled={busy}
+          disabled={controlsDisabled}
           onClick={() => {
             if (user.admin) setError(t.adminAccountDeletionUnavailable)
             else {
@@ -177,8 +172,35 @@ export function AccountSettings({
         >
           {t.deleteAccount}
         </Button>
-        {error && <Alert variant="error">{error}</Alert>}
+        {!photo && error && <Alert variant="error">{error}</Alert>}
       </div>
+      <Drawer
+        open={!!photo}
+        onOpenChange={(open) => !open && !busy && closeCrop()}
+        dismissible={!busy}
+        autoFocus
+      >
+        <DrawerContent
+          className="avatar-crop-sheet"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            camera.current?.focus({ preventScroll: true })
+          }}
+        >
+          {photo && (
+            <PhotoCropEditor
+              key={photo}
+              url={photo}
+              locale={locale}
+              busy={busy}
+              confirmLabel={t.save}
+              close={closeCrop}
+              save={(crop) => void saveAvatar(crop)}
+            />
+          )}
+          {error && <Alert variant="error">{error}</Alert>}
+        </DrawerContent>
+      </Drawer>
       {sheet && (
         <ActionSheet
           locale={locale}

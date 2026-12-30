@@ -33,6 +33,7 @@ export function PhotoCropEditor({
   shape,
   locale,
   busy,
+  confirmLabel,
   close,
   save,
 }: {
@@ -41,6 +42,7 @@ export function PhotoCropEditor({
   shape?: DishShape
   locale: Locale
   busy: boolean
+  confirmLabel?: string
   close: () => void
   save: (crop: PhotoCrop) => void
 }) {
@@ -102,7 +104,7 @@ export function PhotoCropEditor({
         <DrawerTitle>{t.adjustPhoto}</DrawerTitle>
         <Button
           size="icon"
-          aria-label={t.applyCrop}
+          aria-label={confirmLabel ?? t.applyCrop}
           onClick={() => crop && save(crop)}
           disabled={!crop || busy}
         >

@@ -148,12 +148,12 @@ function encodePhoto(canvas: HTMLCanvasElement) {
   )
 }
 
-export async function renderPhotoCrop(url: string, crop: PhotoCrop) {
+export async function renderPhotoCrop(url: string, crop: PhotoCrop, maxSize = maxPhotoSize) {
   const image = new Image()
   image.src = url
   await image.decode()
   const size = Math.min(
-    maxPhotoSize,
+    maxSize,
     Math.max(1, Math.floor(Math.min(image.naturalWidth, image.naturalHeight) / crop.zoom)),
   )
   const { width, height, x, y } = cropFrame(crop)

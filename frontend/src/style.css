@@ -1166,6 +1166,9 @@ main {
 .crop-surface:active {
   cursor: grabbing;
 }
+.avatar-crop-sheet .crop-surface {
+  border-radius: 50%;
+}
 .crop-image {
   display: block;
   width: 100%;
@@ -2072,10 +2075,6 @@ button.person-row-content {
   place-items: center;
   border-radius: 50%;
   color: var(--color-muted-foreground);
-}
-
-.account-avatar-save {
-  inset-inline-start: -10px;
 }
 
 .account-name {
