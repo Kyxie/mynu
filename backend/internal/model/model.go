@@ -18,9 +18,10 @@ type DirectoryAccount struct {
 }
 
 type Dish struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Cover string `json:"cover"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Cover     string `json:"cover"`
+	CreatedAt *int64 `json:"createdAt,omitempty"`
 	DishDetails
 }
 

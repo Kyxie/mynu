@@ -60,7 +60,7 @@ func importMenu(tx db.Tx, dataDir, owner string) error {
 		if !validID(d.ID) {
 			return errors.New("invalid legacy dish ID")
 		}
-		if err := tx.InsertDish(menu.ID, d.ID, d.Name); err != nil {
+		if err := tx.InsertDish(menu.ID, d.ID, d.Name, nil); err != nil {
 			return err
 		}
 	}

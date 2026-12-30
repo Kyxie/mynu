@@ -2,6 +2,7 @@ package tests
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"image"
 	"image/jpeg"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/kyxie/mynu"
@@ -17,6 +19,47 @@ import (
 
 type dish struct {
 	ID, Name string
+}
+
+func TestDishCreationTimeMigration(t *testing.T) {
+	dataDir, photoDir := t.TempDir(), t.TempDir()
+	s, _, deliver := testStore(t, dataDir, photoDir)
+	h := s.Handler()
+	admin := login(t, h, deliver, adminEmail)
+	path := "/api/menus/" + createTestMenu(t, h, admin, "Dinner")
+	first := decode[model.Menu](t, send(t, h, form(t, "POST", path+"/dishes", "Soup", nil), admin, 200)).Dishes[0]
+	if first.CreatedAt == nil {
+		t.Fatal("new dish has no creation time")
+	}
+	call(t, h, "PUT", path+"/meals/2026-12-29/dinner/"+first.ID, nil, admin, 200)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	conn, err := sql.Open("sqlite", filepath.Join(dataDir, "mynu.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, dropErr := conn.Exec("ALTER TABLE dishes DROP COLUMN created_at")
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if dropErr != nil {
+		t.Fatal(dropErr)
+	}
+
+	s, _, _ = testStore(t, dataDir, photoDir)
+	h = s.Handler()
+	data := decode[model.Menu](t, call(t, h, "GET", path, nil, admin, 200))
+	if len(data.Dishes) != 1 || data.Dishes[0].CreatedAt != nil || data.Dishes[0].ID != first.ID ||
+		len(data.Meals) != 1 || data.Meals[0].Dish != first.ID {
+		t.Fatalf("unexpected migrated menu: %+v", data)
+	}
+
+	data = decode[model.Menu](t, send(t, h, form(t, "POST", path+"/dishes", "Salad", nil), admin, 200))
+	if len(data.Dishes) != 2 || data.Dishes[0].CreatedAt == nil {
+		t.Fatalf("creation time missing after upgrade: %+v", data.Dishes)
+	}
 }
 
 func TestDishDetailsAndMealPhotos(t *testing.T) {

@@ -43,7 +43,12 @@ export type DishDetails = {
   generated?: boolean
   sourcePhoto?: string
 }
-export type Dish = Partial<DishDetails> & { id: string; name: string; cover?: string }
+export type Dish = Partial<DishDetails> & {
+  id: string
+  name: string
+  cover?: string
+  createdAt?: number
+}
 export type Meal = { date: string; slot: Slot; dish: string; eaten?: boolean; photo?: string }
 export type Menu = { dishes: Dish[]; meals: Meal[] }
 

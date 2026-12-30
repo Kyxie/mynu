@@ -96,6 +96,7 @@ func (q Queries) Menu(id string, includeMeals bool) (model.Menu, error) {
 	if !includeMeals {
 		for i := range data.Dishes {
 			data.Dishes[i].SourcePhoto = ""
+			data.Dishes[i].CreatedAt = nil
 		}
 	}
 	if err != nil || !includeMeals {
@@ -113,12 +114,12 @@ func (q Queries) Menu(id string, includeMeals bool) (model.Menu, error) {
 	return data, err
 }
 
-const dishSelect = `SELECT d.id, d.name, COALESCE(p.cover_id, d.id), COALESCE(p.details, '{}')
+const dishSelect = `SELECT d.id, d.name, d.created_at, COALESCE(p.cover_id, d.id), COALESCE(p.details, '{}')
 	FROM dishes d LEFT JOIN dish_details p ON p.dish_id = d.id`
 
 func scanDish(row interface{ Scan(...any) error }, dish *model.Dish) error {
 	var details string
-	if err := row.Scan(&dish.ID, &dish.Name, &dish.Cover, &details); err != nil {
+	if err := row.Scan(&dish.ID, &dish.Name, &dish.CreatedAt, &dish.Cover, &details); err != nil {
 		return err
 	}
 	return json.Unmarshal([]byte(details), &dish.DishDetails)
@@ -139,8 +140,8 @@ func (q Queries) PhotoVisible(id, userID string) (bool, error) {
 	return visible, err
 }
 
-func (q Queries) InsertDish(menuID, id, name string) error {
-	_, err := q.conn.Exec("INSERT INTO dishes(id, menu_id, name) VALUES (?, ?, ?)", id, menuID, name)
+func (q Queries) InsertDish(menuID, id, name string, createdAt *int64) error {
+	_, err := q.conn.Exec("INSERT INTO dishes(id, menu_id, name, created_at) VALUES (?, ?, ?, ?)", id, menuID, name, createdAt)
 	return err
 }
 

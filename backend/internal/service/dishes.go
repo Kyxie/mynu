@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/kyxie/mynu/internal/db"
@@ -95,7 +96,8 @@ func (c MenuChange) saveDish(tx db.Tx, menuID string, dish model.Dish, writePhot
 	dish.Name = c.Name
 	var err error
 	if c.Kind == AddDish {
-		err = tx.InsertDish(menuID, dish.ID, dish.Name)
+		createdAt := time.Now().Unix()
+		err = tx.InsertDish(menuID, dish.ID, dish.Name, &createdAt)
 	} else {
 		err = tx.RenameDish(dish.ID, dish.Name)
 	}

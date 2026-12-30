@@ -21,6 +21,7 @@ import { PhotoCamera } from './components/PhotoCamera'
 import { PhotoCropEditor } from './components/PhotoCrop'
 import { PhotoPicker, EmptyMenu, GeneratedCover, type CoverPreview } from './components/Photos'
 import { Settings } from './components/Settings'
+import { Summary } from './components/Summary'
 import { Account } from './components/Account'
 import { AccountSettings } from './components/AccountSettings'
 import { AdminSettings } from './components/AdminSettings'
@@ -62,17 +63,19 @@ type SettingsPage =
   | '#settings/notifications'
   | '#settings/personalization'
   | '#settings/manage'
+  | '#settings/summary'
   | '#settings/admin'
   | '#settings/admin/users'
 type PageSlide = 'forward' | 'back'
 type DishSort = 'newest' | 'mostEaten' | 'alphabetical'
 
-function settingsPage(admin: boolean) {
+function settingsPage(admin: boolean, canViewSummary: boolean) {
   const hash = window.location.hash
   if (hash === '#settings/language') return '#settings/personalization'
   if (hash === '#settings/join') return '#settings/manage'
   if (hash === '#settings/admin' || hash === '#settings/admin/users')
     return admin ? hash : '#settings'
+  if (hash === '#settings/summary') return canViewSummary ? hash : '#settings'
   if (
     hash === '#settings' ||
     hash === '#settings/account' ||
@@ -232,13 +235,15 @@ function Workspace({
   const [notificationsEnabled, setNotificationsEnabled] = useState(initialNotifications)
   const t = messages[locale]
   const endpoint = active && 'menus/' + active.id
+  const canViewSummary = active?.owner ?? true
   const [{ page: settings, slide }, setSettings] = useState<{
     page: SettingsPage | null
     slide?: PageSlide
-  }>(() => ({ page: settingsPage(user.admin) }))
+  }>(() => ({ page: settingsPage(user.admin, canViewSummary) }))
   const settingsTarget = useRef(settings)
   const viewTransition = useRef<ViewTransition | null>(null)
   const [menu, setMenu] = useState<Menu>({ dishes: [], meals: [] })
+  const [menuLoaded, setMenuLoaded] = useState(!endpoint)
   const [calendar, setCalendar] = useState(false)
   const [todayView, setTodayView] = useState(false)
   const [today, setToday] = useState(() => new Date())
@@ -331,10 +336,10 @@ function Workspace({
   }, [])
 
   useEffect(() => {
-    const sync = () => navigateSettings(settingsPage(user.admin))
+    const sync = () => navigateSettings(settingsPage(user.admin, canViewSummary))
     window.addEventListener('popstate', sync)
     return () => window.removeEventListener('popstate', sync)
-  }, [navigateSettings, user.admin])
+  }, [navigateSettings, user.admin, canViewSummary])
 
   useLayoutEffect(() => {
     if (settings === null && menuScroll.current !== null) {
@@ -345,7 +350,7 @@ function Workspace({
   }, [settings])
 
   function openSettings(page: SettingsPage) {
-    if (settingsPage(user.admin) === page) return
+    if (settingsPage(user.admin, canViewSummary) === page) return
     if (!settings) menuScroll.current = window.scrollY
     window.history.pushState({ mynuSettings: true }, '', page)
     navigateSettings(page)
@@ -379,6 +384,7 @@ function Workspace({
       .then((result) => {
         if (!controller.signal.aborted) {
           setMenu(result)
+          setMenuLoaded(true)
           setLoadError(false)
         }
       })
@@ -389,6 +395,7 @@ function Workspace({
         } else {
           if (error instanceof RequestError && error.status === 404) {
             setMenu({ dishes: [], meals: [] })
+            setMenuLoaded(false)
           }
           setLoadError(true)
         }
@@ -463,6 +470,7 @@ function Workspace({
     setError(undefined)
     try {
       await action()
+      setMenuLoaded(true)
       setLoadError(false)
       done()
     } catch (e) {
@@ -694,6 +702,21 @@ function Workspace({
     <Alert className={panel ? undefined : 'app-alert'}>{t.working}</Alert>
   ) : null
 
+  if (settings === '#settings/summary') {
+    return (
+      <Summary
+        locale={locale}
+        menu={menuLoaded ? menu : undefined}
+        weekStart={weekStart}
+        today={today}
+        slide={slide}
+        loadError={loadError}
+        retry={load}
+        back={backFromSettings}
+      />
+    )
+  }
+
   if (settings) {
     const titles: Partial<Record<SettingsPage, string>> = {
       '#settings/account': t.account,
@@ -747,6 +770,7 @@ function Workspace({
         openNotifications={() => openSettings('#settings/notifications')}
         openPersonalization={() => openSettings('#settings/personalization')}
         manageMenu={() => openSettings('#settings/manage')}
+        openSummary={canViewSummary ? () => openSettings('#settings/summary') : undefined}
         back={backFromSettings}
       >
         {settings === '#settings/account' && (

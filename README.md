@@ -24,6 +24,8 @@ Add a dish by entering its name in the editor. Choose a plate and photo shape, s
 
 Open a dish and choose a day and meal slot to add it to the calendar. Future entries show as planned and become eaten on their device-local calendar date. An owner can mark a plan as eaten early. The calendar shows dishes on their plates, using the dish cover when available. Each meal entry can have its own optional photo, available when editing the meal and shown on the plate when the dish has no cover. Shared menu members can see dish details, covers, and note photos. Calendar entries and meal photos are visible to the owner.
 
+**Settings → Summary** shows the active menu's monthly meal activity and the current year's monthly totals. Each occupied meal slot counts as one meal, and each day with a meal counts as one day logged. Select a bar to open its month. The new-dish totals use saved creation dates, which are available for dishes added after the summary feature was introduced.
+
 ## AI dish covers
 
 Set the following variables in `.env` for an OpenAI-compatible Images API. Leave all three empty to keep generation disabled.

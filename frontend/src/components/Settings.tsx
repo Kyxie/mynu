@@ -247,6 +247,7 @@ export function Settings({
   openNotifications,
   openPersonalization,
   manageMenu,
+  openSummary,
   back,
 }: {
   locale: Locale
@@ -264,6 +265,7 @@ export function Settings({
   openNotifications: () => void
   openPersonalization: () => void
   manageMenu: () => void
+  openSummary?: () => void
   back: () => void
 }) {
   const t = messages[locale]
@@ -315,7 +317,7 @@ export function Settings({
           </button>
           <div className="settings-group">
             <Row icon={BookOpen} label={t.manageMenu} value={menuName} action={manageMenu} />
-            <Row icon={ChartBar} label={t.summary} />
+            <Row icon={ChartBar} label={t.summary} action={openSummary} />
           </div>
           <div className="settings-group">
             <Row icon={Bell} label={t.notifications} action={openNotifications} />

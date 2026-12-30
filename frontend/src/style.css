@@ -255,6 +255,174 @@ header .glass,
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   text-align: center;
 }
+.summary {
+  --summary-tile: color-mix(in srgb, var(--theme-accent) 8%, var(--theme-surface));
+  --summary-padding: clamp(10px, 4vw, 16px);
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+.summary-header {
+  gap: 9px;
+  margin-bottom: 8px;
+}
+.summary-header h1 {
+  font-size: clamp(1rem, 5vw, 1.4rem);
+  text-wrap: initial;
+}
+.summary-period {
+  display: flex;
+  flex-shrink: 0;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--theme-surface);
+  color: var(--theme-muted);
+}
+.summary-period button {
+  min-width: 36px;
+  min-height: 32px;
+  border-radius: inherit;
+  font-size: 1rem;
+}
+.summary-period button[aria-pressed='true'] {
+  background: var(--theme-selection);
+  color: var(--theme-foreground);
+  font-weight: 700;
+}
+.summary-card {
+  border-radius: 16px;
+  background: var(--theme-surface);
+}
+.summary-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.summary-totals > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: start;
+  gap: 4px;
+  padding: 13px clamp(8px, 3vw, 12px);
+}
+.summary-totals dt {
+  color: var(--theme-muted);
+  font-size: clamp(0.7rem, 3.1vw, 0.85rem);
+  font-weight: 700;
+  line-height: 1.25;
+}
+.summary-totals dd {
+  color: var(--theme-accent);
+  font-size: clamp(1.5rem, 7.5vw, 2.125rem);
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.summary-activity,
+.summary-chart {
+  padding: var(--summary-padding);
+}
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(3px, 0.8vw, 5px);
+}
+.summary-weekdays {
+  margin-bottom: 10px;
+  color: var(--theme-muted);
+  text-align: center;
+  font-size: 0.85rem;
+}
+.summary-day {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  max-height: 58px;
+  border-radius: clamp(6px, 2.1vw, 10px);
+  background: var(--summary-tile);
+  color: var(--theme-muted);
+  font-size: 0.875rem;
+}
+.summary-day[data-level='1'] {
+  background: color-mix(in srgb, var(--theme-accent) 26%, var(--theme-surface));
+  color: var(--theme-foreground);
+}
+.summary-day[data-level='2'] {
+  background: color-mix(in srgb, var(--theme-accent) 38%, var(--theme-surface));
+  color: var(--theme-foreground);
+}
+.summary-day[data-level='3'] {
+  background: light-dark(
+    color-mix(in srgb, var(--theme-accent) 60%, var(--theme-surface)),
+    color-mix(in srgb, var(--theme-accent) 70%, var(--theme-surface))
+  );
+  color: light-dark(var(--theme-foreground), var(--theme-on-accent));
+}
+.summary-day[data-level='4'] {
+  background: var(--theme-accent);
+  color: var(--theme-on-accent);
+}
+.summary-day[aria-current='date'] {
+  font-weight: 700;
+}
+.summary-day[data-level='0'][aria-current='date'] {
+  color: var(--theme-accent);
+}
+.summary-day[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.summary-status {
+  padding: 20px var(--summary-padding);
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.summary-chart h2 {
+  font-size: 1rem;
+}
+.summary-bars {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(2px, 1vw, 5px);
+  margin-top: 16px;
+}
+.summary-bars button {
+  display: grid;
+  grid-template-rows: 112px auto;
+  gap: 3px;
+  padding-top: 10px;
+  border-radius: 4px;
+  color: var(--theme-muted);
+  font-size: clamp(0.625rem, 3vw, 0.875rem);
+}
+.summary-bars button[aria-current='date'] {
+  color: var(--theme-accent);
+}
+.summary-bar-track {
+  display: flex;
+  align-items: end;
+}
+.summary-bar {
+  position: relative;
+  width: 100%;
+  height: max(3px, var(--bar-height));
+  border-radius: 4px;
+  background: var(--summary-tile);
+}
+.summary-bar[data-filled='true'] {
+  background: var(--theme-selection);
+}
+.summary-bars button[aria-current='date'] .summary-bar {
+  background: var(--theme-accent);
+}
+.summary-bar > span {
+  position: absolute;
+  inset: auto 0 100%;
+  color: var(--theme-foreground);
+  line-height: 1;
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+}
 .settings-profile {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr) 18px;

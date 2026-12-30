@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS dishes (
 	id TEXT PRIMARY KEY,
 	menu_id TEXT NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
 	name TEXT NOT NULL,
+	created_at INTEGER,
 	UNIQUE (menu_id, id)
 );
 CREATE TABLE IF NOT EXISTS meals (
@@ -125,6 +126,15 @@ func (d *DB) Init() error {
 	defer tx.Rollback()
 	if _, err := tx.Exec(schema); err != nil {
 		return err
+	}
+	var hasDishCreationTime bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('dishes') WHERE name = 'created_at')").Scan(&hasDishCreationTime); err != nil {
+		return err
+	}
+	if !hasDishCreationTime {
+		if _, err := tx.Exec("ALTER TABLE dishes ADD COLUMN created_at INTEGER"); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
