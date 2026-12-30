@@ -196,6 +196,10 @@ header .glass,
   gap: 18px;
   padding: calc(env(safe-area-inset-top) + 22px) var(--gutter) calc(var(--bottom) + 6px);
 }
+.settings-home {
+  display: flex;
+  flex-direction: column;
+}
 #root:has([data-page-slide]) {
   overflow-x: clip;
 }

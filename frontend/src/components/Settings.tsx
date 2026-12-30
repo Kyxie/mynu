@@ -19,7 +19,7 @@ import { languages, messages, type Locale } from '@/lib/locale'
 import { themes, type Theme } from '@/lib/preferences'
 
 const BackupRestore = lazy(() => import('./BackupRestore'))
-const appVersion: string | undefined = import.meta.env.VITE_APP_VERSION
+const appVersion = import.meta.env.VITE_APP_VERSION || 'dev'
 
 function Row({
   icon: Icon,
@@ -286,7 +286,11 @@ export function Settings({
   }, [isSubpage])
 
   return (
-    <main className="settings" aria-labelledby="settings-title" data-page-slide={slide}>
+    <main
+      className={isSubpage ? 'settings' : 'settings settings-home'}
+      aria-labelledby="settings-title"
+      data-page-slide={slide}
+    >
       <header className="settings-header" data-centered={isSubpage}>
         <Button size="icon" variant="glass" aria-label={t.back} onClick={back}>
           <ChevronLeft size={23} aria-hidden />
@@ -339,7 +343,7 @@ export function Settings({
               <Row icon={Shield} label={t.admin} action={openAdmin} />
             </div>
           )}
-          {appVersion && <small className="settings-version">{appVersion}</small>}
+          <small className="settings-version">{appVersion}</small>
         </>
       )}
     </main>
