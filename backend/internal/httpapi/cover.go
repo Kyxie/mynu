@@ -13,7 +13,7 @@ import (
 
 func (s *controller) generateCover(w http.ResponseWriter, r *http.Request, u model.User) {
 	menu := r.PathValue("menu")
-	if err := s.app.CheckMenuOwner(menu, u.ID); err != nil {
+	if err := s.app.CheckMenuEditor(menu, u.ID); err != nil {
 		writeError(w, err)
 		return
 	}

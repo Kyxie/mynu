@@ -358,8 +358,9 @@ func TestInvitationsAndMenuPrivacy(t *testing.T) {
 	guestMenu := createTestMenu(t, h, guest, "Guest menu")
 	guestPath := "/api/menus/" + guestMenu
 	data := decode[menu](t, call(t, h, "GET", sharedPath, nil, guest, 200))
-	if len(data.Dishes) != 1 || data.Dishes[0] != publicDish || len(data.Meals) != 0 {
-		t.Fatal("shared menu returned incorrect dishes or exposed private meals")
+	if len(data.Dishes) != 1 || data.Dishes[0] != publicDish ||
+		len(data.Meals) != 1 || data.Meals[0].Dish != publicDish.ID {
+		t.Fatal("shared menu did not include its dishes and calendar")
 	}
 	members := decode[[]user](t, call(t, h, "GET", sharedPath+"/members", nil, guest, 200))
 	if len(members) != 2 || members[1].ID != guestAccount.ID {
@@ -371,6 +372,10 @@ func TestInvitationsAndMenuPrivacy(t *testing.T) {
 		send(t, h, form(t, "PUT", mealPath, "", jpegBytes.Bytes()), admin, 200)).Meals[0]
 	call(t, h, "GET", "/api/photos/"+privateMeal.Photo, nil, admin, 200)
 	call(t, h, "GET", "/api/photos/"+privateMeal.Photo, nil, guest, 404)
+	sharedData := decode[struct{ Meals []struct{ Photo string } }](t, call(t, h, "GET", sharedPath, nil, guest, 200))
+	if len(sharedData.Meals) != 1 || sharedData.Meals[0].Photo != "" {
+		t.Fatal("shared calendar exposed a private photo")
+	}
 	call(t, h, "GET", "/api/photos/"+privateDish.ID, nil, guest, 404)
 	call(t, h, "GET", privatePath, nil, guest, 404)
 	call(t, h, "GET", guestPath, nil, admin, 404)

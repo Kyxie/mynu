@@ -2,13 +2,20 @@ import { RequestError } from './api'
 import { messages, type Locale } from './locale'
 
 export type User = { id: string; email: string; name: string; admin: boolean; avatar?: string }
-export type MenuInfo = { id: string; name: string; owner: boolean }
+export type MenuPermissions = {
+  viewSummary: boolean
+  viewCalendar: boolean
+  inviteMembers: boolean
+  editMenu: boolean
+}
+export type MenuInfo = { id: string; name: string; owner: boolean; permissions: MenuPermissions }
 export type Member = {
   id: string
   name: string
   owner: boolean
   avatar?: string
   pending?: boolean
+  permissions?: MenuPermissions
 }
 export type MenuInvite = { id: string; name: string; owner: string }
 export type AccessLink = {

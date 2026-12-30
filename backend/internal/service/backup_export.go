@@ -66,7 +66,7 @@ func (s *Service) PrepareBackup(userID string, menuIDs []string) (*BackupExport,
 	}
 	menus := make([]backupMenu, 0, len(accessible))
 	for _, menu := range accessible {
-		data, err := tx.Menu(menu.ID, menu.Owner)
+		data, err := tx.Menu(menu.ID, menu.Owner, menu.Owner)
 		if err != nil {
 			return nil, err
 		}

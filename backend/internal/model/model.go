@@ -89,17 +89,45 @@ type Menu struct {
 }
 
 type MenuInfo struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Owner bool   `json:"owner"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Owner       bool            `json:"owner"`
+	Permissions MenuPermissions `json:"permissions"`
+}
+
+type MenuPermissions struct {
+	ViewSummary   bool `json:"viewSummary"`
+	ViewCalendar  bool `json:"viewCalendar"`
+	InviteMembers bool `json:"inviteMembers"`
+	EditMenu      bool `json:"editMenu"`
+}
+
+type MenuSnapshot struct {
+	Menu
+	Permissions MenuPermissions `json:"permissions"`
+}
+
+type SummaryDish struct {
+	CreatedAt int64 `json:"createdAt"`
+}
+
+type SummaryMeal struct {
+	Date string `json:"date"`
+	Slot string `json:"slot"`
+}
+
+type MenuSummary struct {
+	Dishes []SummaryDish `json:"dishes"`
+	Meals  []SummaryMeal `json:"meals"`
 }
 
 type Member struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Owner   bool   `json:"owner"`
-	Avatar  string `json:"avatar,omitempty"`
-	Pending bool   `json:"pending,omitempty"`
+	ID          string           `json:"id"`
+	Name        string           `json:"name"`
+	Owner       bool             `json:"owner"`
+	Avatar      string           `json:"avatar,omitempty"`
+	Pending     bool             `json:"pending,omitempty"`
+	Permissions *MenuPermissions `json:"permissions,omitempty"`
 }
 
 type Invitation struct {

@@ -4,7 +4,13 @@ import { PeopleList, type Person } from './PeopleList'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
-import { accountError, type Member, type MenuInfo, type MenuInvite } from '@/lib/account'
+import {
+  accountError,
+  type Member,
+  type MenuInfo,
+  type MenuInvite,
+  type MenuPermissions,
+} from '@/lib/account'
 import { messages, type Locale } from '@/lib/locale'
 import { RequestError, request } from '@/lib/api'
 
@@ -14,6 +20,90 @@ export type Action = {
   field?: { label: string; type?: 'email'; initial?: string }
   destructive?: boolean
   run: (value: string) => Promise<void>
+}
+
+function MemberPermissionsSheet({
+  locale,
+  name,
+  initial,
+  save,
+  close,
+}: {
+  locale: Locale
+  name: string
+  initial: MenuPermissions
+  save: (permissions: MenuPermissions) => Promise<void>
+  close: () => void
+}) {
+  const t = messages[locale]
+  const [permissions, setPermissions] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const options = [
+    ['viewSummary', t.viewMenuSummary],
+    ['viewCalendar', t.viewMenuCalendar],
+    ['inviteMembers', t.inviteMenuMembers],
+    ['editMenu', t.editMenuContent],
+  ] as const
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      await save(permissions)
+      close()
+    } catch (error) {
+      setError(accountError(error, locale))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Drawer open onOpenChange={(open) => !open && close()} dismissible={!busy}>
+      <DrawerContent>
+        <div className="sheet-heading">
+          <DrawerTitle>{t.editMemberPermissions(name)}</DrawerTitle>
+        </div>
+        <form className="member-permissions" onSubmit={(event) => void submit(event)}>
+          {options.map(([key, label]) => (
+            <label className="notification-row" key={key} data-disabled={busy}>
+              <span>{label}</span>
+              <input
+                className="sr-only"
+                type="checkbox"
+                role="switch"
+                checked={permissions[key]}
+                disabled={busy}
+                onChange={(event) =>
+                  setPermissions({ ...permissions, [key]: event.target.checked })
+                }
+              />
+              <span className="notification-switch" aria-hidden />
+            </label>
+          ))}
+          {error && <Alert variant="error">{error}</Alert>}
+          <div className="member-permissions-actions">
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label={t.cancel}
+              onClick={close}
+              disabled={busy}
+            >
+              <X size={20} aria-hidden />
+            </Button>
+            <Button type="submit" size="icon" aria-label={t.save} disabled={busy}>
+              <Check size={20} aria-hidden />
+            </Button>
+          </div>
+        </form>
+      </DrawerContent>
+    </Drawer>
+  )
 }
 
 export function ActionSheet({
@@ -197,6 +287,7 @@ export function ManageMenu({
   const t = messages[locale]
   const endpoint = active && 'menus/' + active.id
   const [memberRevision, setMemberRevision] = useState(0)
+  const [editingMember, setEditingMember] = useState<Member>()
   const [roster, setRoster] = useState<{ endpoint: string; members: Member[] }>()
   const members = roster?.endpoint === endpoint ? roster?.members : undefined
   const [invitations, setInvitations] = useState<MenuInvite[]>()
@@ -372,7 +463,7 @@ export function ManageMenu({
             <div className="settings-group">
               <div className="manage-menu-current">
                 <MenuSwitcher locale={locale} active={active} menus={menus} select={select} />
-                {active.owner && (
+                {active.permissions.editMenu && (
                   <Button
                     variant="ghost"
                     size="icon"
@@ -400,7 +491,16 @@ export function ManageMenu({
                 labelledBy="menu-members-title"
                 actionsLabel={t.actions}
                 people={members.map((member) => {
+                  const actions: Person['actions'] = []
+                  if (active.owner && member.permissions && !member.owner && !member.pending) {
+                    actions.push({
+                      label: t.editMemberPermissions(member.name),
+                      icon: Pencil,
+                      run: () => setEditingMember(member),
+                    })
+                  }
                   const action = memberAction(member, endpoint, active)
+                  if (action) actions.push(action)
                   return {
                     id: member.id,
                     name: member.name,
@@ -410,7 +510,7 @@ export function ManageMenu({
                       : member.owner
                         ? t.menuOwner
                         : t.member,
-                    actions: action ? [action] : [],
+                    actions,
                   }
                 })}
               />
@@ -420,7 +520,7 @@ export function ManageMenu({
         </>
       )}
       <div className="manage-menu-actions">
-        {active?.owner && endpoint && (
+        {active?.permissions.inviteMembers && endpoint && (
           <Button
             onClick={() =>
               open(
@@ -474,6 +574,32 @@ export function ManageMenu({
         </section>
       ) : null}
       {action && <ActionSheet action={action} locale={locale} close={() => setAction(undefined)} />}
+      {endpoint && active?.owner && editingMember?.permissions && (
+        <MemberPermissionsSheet
+          locale={locale}
+          name={editingMember.name}
+          initial={editingMember.permissions}
+          close={() => setEditingMember(undefined)}
+          save={async (permissions) => {
+            await request(
+              endpoint + '/members/' + editingMember.id + '/permissions',
+              'PUT',
+              permissions,
+            )
+            setRoster((current) =>
+              current?.endpoint === endpoint
+                ? {
+                    endpoint,
+                    members: current.members.map((member) =>
+                      member.id === editingMember.id ? { ...member, permissions } : member,
+                    ),
+                  }
+                : current,
+            )
+            setMemberRevision((value) => value + 1)
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -29,24 +29,48 @@ func (s *Service) CreateMenu(owner, value string) (model.MenuInfo, error) {
 }
 
 func createMenu(q db.Queries, owner, name string) (model.MenuInfo, error) {
-	menu := model.MenuInfo{ID: newID(), Name: name, Owner: true}
+	menu := model.MenuInfo{
+		ID: newID(), Name: name, Owner: true,
+		Permissions: model.MenuPermissions{ViewSummary: true, ViewCalendar: true, InviteMembers: true, EditMenu: true},
+	}
 	return menu, q.InsertMenu(menu.ID, owner, name)
 }
 
-func (s *Service) RenameMenu(id, owner, value string) (model.MenuInfo, error) {
+func (s *Service) RenameMenu(id, userID, value string) (model.MenuInfo, error) {
 	name, err := Name(value)
 	if err != nil {
 		return model.MenuInfo{}, err
 	}
-	if err := s.db.RenameMenu(id, owner, name); err != nil {
-		return model.MenuInfo{}, menuError(err)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return model.MenuInfo{}, err
 	}
-	return model.MenuInfo{ID: id, Name: name, Owner: true}, nil
+	defer tx.Rollback()
+	menu, err := editableMenu(tx.Queries, id, userID)
+	if err != nil {
+		return model.MenuInfo{}, err
+	}
+	if err := tx.RenameMenu(id, name); err != nil {
+		return model.MenuInfo{}, err
+	}
+	menu.Name = name
+	return menu, tx.Commit()
 }
 
-func (s *Service) CheckMenuOwner(id, userID string) error {
-	_, err := s.db.OwnedMenuName(id, userID)
-	return menuError(err)
+func editableMenu(q db.Queries, id, userID string) (model.MenuInfo, error) {
+	menu, err := q.MenuAccess(id, userID)
+	if err != nil {
+		return menu, menuError(err)
+	}
+	if !menu.Permissions.EditMenu {
+		return menu, ErrMenuNotFound
+	}
+	return menu, nil
+}
+
+func (s *Service) CheckMenuEditor(id, userID string) error {
+	_, err := editableMenu(s.db.Queries, id, userID)
+	return err
 }
 
 func (s *Service) Members(id, userID string) ([]model.Member, error) {
@@ -55,16 +79,20 @@ func (s *Service) Members(id, userID string) ([]model.Member, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	owner, err := tx.MenuAccess(id, userID)
+	menu, err := tx.MenuAccess(id, userID)
 	if err != nil {
 		return nil, menuError(err)
 	}
-	members, err := tx.Members(id)
-	if err != nil || !owner {
+	members, err := tx.Members(id, menu.Owner)
+	if err != nil || !menu.Owner {
 		return members, err
 	}
 	pending, err := tx.PendingMembers(id, time.Now().Unix())
 	return append(members, pending...), err
+}
+
+func (s *Service) SaveMemberPermissions(id, owner, member string, permissions model.MenuPermissions) error {
+	return menuError(s.db.SaveMemberPermissions(id, owner, member, permissions))
 }
 
 func (s *Service) RemoveMember(id, owner, member string) error {
@@ -102,17 +130,38 @@ func (s *Service) DeleteMenu(id, owner string) error {
 	return nil
 }
 
-func (s *Service) Menu(id, userID string) (model.Menu, error) {
+func (s *Service) Menu(id, userID string) (model.MenuSnapshot, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return model.Menu{}, err
+		return model.MenuSnapshot{}, err
 	}
 	defer tx.Rollback()
-	owner, err := tx.MenuAccess(id, userID)
+	menu, err := tx.MenuAccess(id, userID)
 	if err != nil {
-		return model.Menu{}, menuError(err)
+		return model.MenuSnapshot{}, menuError(err)
 	}
-	return tx.Menu(id, owner)
+	return menuSnapshot(tx.Queries, menu)
+}
+
+func menuSnapshot(q db.Queries, menu model.MenuInfo) (model.MenuSnapshot, error) {
+	data, err := q.Menu(menu.ID, menu.Permissions.ViewCalendar, menu.Owner)
+	return model.MenuSnapshot{Menu: data, Permissions: menu.Permissions}, err
+}
+
+func (s *Service) MenuSummary(id, userID string) (model.MenuSummary, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return model.MenuSummary{}, err
+	}
+	defer tx.Rollback()
+	menu, err := tx.MenuAccess(id, userID)
+	if err != nil {
+		return model.MenuSummary{}, menuError(err)
+	}
+	if !menu.Permissions.ViewSummary {
+		return model.MenuSummary{}, ErrMenuNotFound
+	}
+	return tx.MenuSummary(id)
 }
 
 type ChangeKind int
@@ -139,17 +188,22 @@ type MenuChange struct {
 	Eaten       *bool
 }
 
-func (s *Service) ChangeMenu(id, owner string, change MenuChange) (model.Menu, error) {
+func (s *Service) ChangeMenu(id, userID string, change MenuChange) (model.MenuSnapshot, error) {
 	// Serialize operations that update both SQLite and the photo directory.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
-		return model.Menu{}, err
+		return model.MenuSnapshot{}, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.OwnedMenuName(id, owner); err != nil {
-		return model.Menu{}, menuError(err)
+	menu, err := editableMenu(tx.Queries, id, userID)
+	if err != nil {
+		return model.MenuSnapshot{}, err
+	}
+	hasMeal := change.Meal.Date != "" || change.Meal.Slot != ""
+	if (hasMeal || change.Kind == AddMeal || change.Kind == RemoveMeal) && !menu.Permissions.ViewCalendar {
+		return model.MenuSnapshot{}, ErrMenuNotFound
 	}
 	var dish model.Dish
 	if change.Kind == AddDish {
@@ -157,17 +211,16 @@ func (s *Service) ChangeMenu(id, owner string, change MenuChange) (model.Menu, e
 	} else {
 		dish, err = tx.Dish(id, change.DishID)
 		if errors.Is(err, sql.ErrNoRows) {
-			return model.Menu{}, ErrDishNotFound
+			return model.MenuSnapshot{}, ErrDishNotFound
 		}
 		if err != nil {
-			return model.Menu{}, err
+			return model.MenuSnapshot{}, err
 		}
 	}
 	meal := change.Meal
 	meal.Dish = dish.ID
-	hasMeal := meal.Date != "" || meal.Slot != ""
 	if (hasMeal || change.Kind == AddMeal || change.Kind == RemoveMeal) && !meal.Valid() {
-		return model.Menu{}, ErrInvalidMeal
+		return model.MenuSnapshot{}, ErrInvalidMeal
 	}
 	var created, retired []string
 	committed := false
@@ -199,7 +252,7 @@ func (s *Service) ChangeMenu(id, owner string, change MenuChange) (model.Menu, e
 		var inUse bool
 		inUse, err = tx.DishInUse(id, dish.ID)
 		if err == nil && inUse {
-			return model.Menu{}, ErrDishInUse
+			return model.MenuSnapshot{}, ErrDishInUse
 		}
 		if err == nil {
 			retired = append(dish.NotePhotos, dish.Cover, dish.SourcePhoto)
@@ -222,9 +275,9 @@ func (s *Service) ChangeMenu(id, owner string, change MenuChange) (model.Menu, e
 		err = errors.New("unknown menu change")
 	}
 	if err != nil {
-		return model.Menu{}, err
+		return model.MenuSnapshot{}, err
 	}
-	data, err := tx.Menu(id, true)
+	data, err := menuSnapshot(tx.Queries, menu)
 	if err == nil {
 		err = tx.Commit()
 	}

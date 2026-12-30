@@ -100,10 +100,11 @@ Selected plate: %q`, references, shape, name, strings.Join(details.Tags, ", "),
 	return prompt, plate, nil
 }
 
-func (s *Service) CoverSource(menuID, dishID, owner string) ([]byte, error) {
+func (s *Service) CoverSource(menuID, dishID, userID string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.CheckMenuOwner(menuID, owner); err != nil {
+	menu, err := editableMenu(s.db.Queries, menuID, userID)
+	if err != nil {
 		return nil, err
 	}
 	dish, err := s.db.Dish(menuID, dishID)
@@ -115,6 +116,9 @@ func (s *Service) CoverSource(menuID, dishID, owner string) ([]byte, error) {
 	}
 	id := dish.Cover
 	if dish.Generated {
+		if !menu.Owner {
+			return nil, nil
+		}
 		id = dish.SourcePhoto
 	}
 	if id == "" {

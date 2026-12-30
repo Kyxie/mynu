@@ -1,8 +1,13 @@
 import type { Menu, Slot } from './menu'
 
+export type SummaryData = {
+  dishes: Pick<Menu['dishes'][number], 'createdAt'>[]
+  meals: Pick<Menu['meals'][number], 'date' | 'slot'>[]
+}
+
 type SummaryCounts = { dishes: number; meals: number; days: number }
 
-export function summarizeYear(menu: Menu, year: number) {
+export function summarizeYear(menu: SummaryData, year: number) {
   const totals: SummaryCounts = { dishes: 0, meals: 0, days: 0 }
   const months = Array.from({ length: 12 }, () => ({ ...totals }))
   const slotsByDay = new Map<string, Set<Slot>>()

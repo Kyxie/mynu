@@ -7,16 +7,22 @@ import (
 	"github.com/kyxie/mynu/internal/model"
 )
 
+const permissionColumns = `COALESCE(p.view_summary, 1), COALESCE(p.view_calendar, 1),
+	COALESCE(p.invite_members, x.user_id IS NULL), COALESCE(p.edit_menu, x.user_id IS NULL)`
+
+const menuAccessSelect = `SELECT m.id, m.name, m.owner = viewer.id, ` + permissionColumns + `
+	FROM menus m
+	JOIN (SELECT ? AS id) viewer
+	LEFT JOIN members x ON x.menu_id = m.id AND x.user_id = viewer.id AND viewer.id <> m.owner
+	LEFT JOIN member_permissions p ON p.menu_id = x.menu_id AND p.user_id = x.user_id
+	WHERE (m.owner = viewer.id OR x.user_id IS NOT NULL)`
+
 func (q Queries) Menus(userID string) ([]model.MenuInfo, error) {
-	rows, err := q.conn.Query(`SELECT id, name, owner = ? FROM menus m WHERE owner = ? OR
-		EXISTS (SELECT 1 FROM members WHERE menu_id = m.id AND user_id = ?) ORDER BY owner = ? DESC, m.rowid`,
-		userID, userID, userID, userID)
+	rows, err := q.conn.Query(menuAccessSelect+` ORDER BY m.owner = viewer.id DESC, m.rowid`, userID)
 	if err != nil {
 		return nil, err
 	}
-	return collect(rows, func(r *sql.Rows, m *model.MenuInfo) error {
-		return r.Scan(&m.ID, &m.Name, &m.Owner)
-	})
+	return collect(rows, func(r *sql.Rows, m *model.MenuInfo) error { return scanMenuInfo(r, m) })
 }
 
 func (q Queries) InsertMenu(id, owner, name string) error {
@@ -24,15 +30,8 @@ func (q Queries) InsertMenu(id, owner, name string) error {
 	return err
 }
 
-func (q Queries) RenameMenu(id, owner, name string) error {
-	result, err := q.conn.Exec("UPDATE menus SET name = ? WHERE id = ? AND owner = ?", name, id, owner)
-	if err != nil {
-		return err
-	}
-	n, err := result.RowsAffected()
-	if err == nil && n == 0 {
-		return sql.ErrNoRows
-	}
+func (q Queries) RenameMenu(id, name string) error {
+	_, err := q.conn.Exec("UPDATE menus SET name = ? WHERE id = ?", name, id)
 	return err
 }
 
@@ -42,25 +41,55 @@ func (q Queries) OwnedMenuName(id, userID string) (string, error) {
 	return name, err
 }
 
-func (q Queries) MenuAccess(id, userID string) (owner bool, err error) {
-	err = q.conn.QueryRow(`SELECT owner = ? FROM menus m WHERE id = ? AND
-		(owner = ? OR EXISTS(SELECT 1 FROM members WHERE menu_id = m.id AND user_id = ?))`,
-		userID, id, userID, userID).Scan(&owner)
-	return owner, err
+func scanMenuInfo(row interface{ Scan(...any) error }, m *model.MenuInfo) error {
+	p := &m.Permissions
+	return row.Scan(&m.ID, &m.Name, &m.Owner, &p.ViewSummary, &p.ViewCalendar, &p.InviteMembers, &p.EditMenu)
 }
 
-func (q Queries) Members(id string) ([]model.Member, error) {
-	rows, err := q.conn.Query(`SELECT u.id, u.name, u.id = m.owner, COALESCE(a.photo_id, '')
-		FROM menus m JOIN users u ON (u.id = m.owner OR EXISTS (
-			SELECT 1 FROM members x WHERE x.menu_id = m.id AND x.user_id = u.id))
+func (q Queries) MenuAccess(id, userID string) (model.MenuInfo, error) {
+	var m model.MenuInfo
+	err := scanMenuInfo(q.conn.QueryRow(menuAccessSelect+" AND m.id = ?", userID, id), &m)
+	return m, err
+}
+
+func (q Queries) Members(id string, includePermissions bool) ([]model.Member, error) {
+	rows, err := q.conn.Query(`SELECT u.id, u.name, u.id = m.owner, COALESCE(a.photo_id, ''), `+permissionColumns+`
+		FROM menus m JOIN users u
+		LEFT JOIN members x ON x.menu_id = m.id AND x.user_id = u.id AND u.id <> m.owner
+		LEFT JOIN member_permissions p ON p.menu_id = x.menu_id AND p.user_id = x.user_id
 		LEFT JOIN avatars a ON a.user_id = u.id
-		WHERE m.id = ? ORDER BY u.id = m.owner DESC, u.name`, id)
+		WHERE m.id = ? AND (u.id = m.owner OR x.user_id IS NOT NULL)
+		ORDER BY u.id = m.owner DESC, u.name`, id)
 	if err != nil {
 		return nil, err
 	}
 	return collect(rows, func(r *sql.Rows, m *model.Member) error {
-		return r.Scan(&m.ID, &m.Name, &m.Owner, &m.Avatar)
+		var p model.MenuPermissions
+		err := r.Scan(&m.ID, &m.Name, &m.Owner, &m.Avatar, &p.ViewSummary, &p.ViewCalendar, &p.InviteMembers, &p.EditMenu)
+		if includePermissions && !m.Owner {
+			m.Permissions = &p
+		}
+		return err
 	})
+}
+
+func (q Queries) SaveMemberPermissions(menuID, owner, member string, p model.MenuPermissions) error {
+	result, err := q.conn.Exec(`INSERT INTO member_permissions
+		(menu_id, user_id, view_summary, view_calendar, invite_members, edit_menu)
+		SELECT x.menu_id, x.user_id, ?, ?, ?, ? FROM members x JOIN menus m ON m.id = x.menu_id
+		WHERE x.menu_id = ? AND x.user_id = ? AND m.owner = ? AND x.user_id <> m.owner
+		ON CONFLICT (menu_id, user_id) DO UPDATE SET
+			view_summary = excluded.view_summary, view_calendar = excluded.view_calendar,
+			invite_members = excluded.invite_members, edit_menu = excluded.edit_menu`,
+		p.ViewSummary, p.ViewCalendar, p.InviteMembers, p.EditMenu, menuID, member, owner)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n == 0 {
+		return sql.ErrNoRows
+	}
+	return err
 }
 
 func (q Queries) RemoveMember(menuID, owner, member string) error {
@@ -87,14 +116,14 @@ func (q Queries) DeleteMenu(id string) error {
 	return err
 }
 
-func (q Queries) Menu(id string, includeMeals bool) (model.Menu, error) {
+func (q Queries) Menu(id string, includeMeals, owner bool) (model.Menu, error) {
 	data := model.Menu{Meals: []model.Meal{}}
 	rows, err := q.conn.Query(dishSelect+" WHERE d.menu_id = ? ORDER BY d.rowid DESC", id)
 	if err != nil {
 		return data, err
 	}
 	data.Dishes, err = collect(rows, func(r *sql.Rows, d *model.Dish) error { return scanDish(r, d) })
-	if !includeMeals {
+	if !owner {
 		for i := range data.Dishes {
 			data.Dishes[i].SourcePhoto = ""
 			data.Dishes[i].CreatedAt = nil
@@ -110,7 +139,33 @@ func (q Queries) Menu(id string, includeMeals bool) (model.Menu, error) {
 		return data, err
 	}
 	data.Meals, err = collect(rows, func(r *sql.Rows, m *model.Meal) error {
-		return r.Scan(&m.Date, &m.Slot, &m.Dish, &m.Eaten, &m.Photo)
+		err := r.Scan(&m.Date, &m.Slot, &m.Dish, &m.Eaten, &m.Photo)
+		if !owner {
+			m.Photo = ""
+		}
+		return err
+	})
+	return data, err
+}
+
+func (q Queries) MenuSummary(id string) (model.MenuSummary, error) {
+	var data model.MenuSummary
+	rows, err := q.conn.Query("SELECT created_at FROM dishes WHERE menu_id = ? AND created_at IS NOT NULL", id)
+	if err != nil {
+		return data, err
+	}
+	data.Dishes, err = collect(rows, func(r *sql.Rows, d *model.SummaryDish) error {
+		return r.Scan(&d.CreatedAt)
+	})
+	if err != nil {
+		return data, err
+	}
+	rows, err = q.conn.Query("SELECT DISTINCT date, slot FROM meals WHERE menu_id = ? ORDER BY date, slot", id)
+	if err != nil {
+		return data, err
+	}
+	data.Meals, err = collect(rows, func(r *sql.Rows, m *model.SummaryMeal) error {
+		return r.Scan(&m.Date, &m.Slot)
 	})
 	return data, err
 }

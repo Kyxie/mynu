@@ -1,28 +1,30 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { ChevronLeft, RefreshCw } from 'lucide-react'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { dateKey, monthGrid, type WeekStart } from '@/lib/dates'
 import { messages, type Locale } from '@/lib/locale'
-import type { Menu } from '@/lib/menu'
-import { summarizeYear } from '@/lib/summary'
+import { RequestError, request } from '@/lib/api'
+import { summarizeYear, type SummaryData } from '@/lib/summary'
 
 type Props = {
   locale: Locale
-  menu?: Menu
+  endpoint: string
   weekStart: WeekStart
   today: Date
   slide?: 'forward' | 'back'
-  loadError: boolean
-  retry: () => void
+  expired: () => void
   back: () => void
 }
 
-export function Summary({ locale, menu, weekStart, today, slide, loadError, retry, back }: Props) {
+export function Summary({ locale, endpoint, weekStart, today, slide, expired, back }: Props) {
   const t = messages[locale]
   const heading = useRef<HTMLHeadingElement>(null)
   const [yearly, setYearly] = useState(false)
   const [month, setMonth] = useState<number>()
+  const [data, setData] = useState<SummaryData>()
+  const [loadError, setLoadError] = useState(false)
+  const [retry, setRetry] = useState(0)
   const year = today.getFullYear()
   const currentMonth = today.getMonth()
   const monthIndex = month ?? currentMonth
@@ -30,13 +32,45 @@ export function Summary({ locale, menu, weekStart, today, slide, loadError, retr
   const monthLabel = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long' }).format(
     first,
   )
-  const summary = menu && summarizeYear(menu, year)
+  const summary = data && summarizeYear(data, year)
   const counts = yearly ? summary?.totals : summary?.months[monthIndex]
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0)
     heading.current?.focus({ preventScroll: true })
   }, [])
+
+  useEffect(() => {
+    let loading: AbortController | undefined
+    function load() {
+      if (document.hidden) return
+      loading?.abort()
+      const controller = new AbortController()
+      loading = controller
+      void request<SummaryData>(endpoint + '/summary', 'GET', undefined, controller.signal)
+        .then((result) => {
+          if (controller.signal.aborted) return
+          setData(result)
+          setLoadError(false)
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return
+          if (error instanceof RequestError && error.status === 401) expired()
+          else {
+            setData(undefined)
+            setLoadError(true)
+          }
+        })
+    }
+    load()
+    document.addEventListener('visibilitychange', load)
+    window.addEventListener('online', load)
+    return () => {
+      loading?.abort()
+      document.removeEventListener('visibilitychange', load)
+      window.removeEventListener('online', load)
+    }
+  }, [endpoint, expired, retry])
 
   function openMonth(index: number) {
     setMonth(index)
@@ -78,7 +112,15 @@ export function Summary({ locale, menu, weekStart, today, slide, loadError, retr
         <Alert
           variant="error"
           action={
-            <Button size="icon" variant="ghost" aria-label={t.retry} onClick={retry}>
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={t.retry}
+              onClick={() => {
+                setLoadError(false)
+                setRetry((value) => value + 1)
+              }}
+            >
               <RefreshCw size={18} aria-hidden />
             </Button>
           }

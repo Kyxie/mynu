@@ -27,7 +27,13 @@ import { AccountSettings } from './components/AccountSettings'
 import { AdminSettings } from './components/AdminSettings'
 import { AdminUsers } from './components/AdminUsers'
 import { ManageMenu } from './components/ManageMenu'
-import { avatarUrl, type AccessResult, type MenuInfo, type User } from './lib/account'
+import {
+  avatarUrl,
+  type AccessResult,
+  type MenuInfo,
+  type MenuPermissions,
+  type User,
+} from './lib/account'
 import { RequestError, request, requestImage } from './lib/api'
 import { currentAccount, signOut } from './auth/client'
 import type { UsedLoginCode } from './auth/useLoginCode'
@@ -92,12 +98,14 @@ function settingsPage(admin: boolean, canViewSummary: boolean) {
 
 function Navigation({
   calendar,
+  canViewCalendar,
   locale,
   editable,
   go,
   add,
 }: {
   calendar: boolean
+  canViewCalendar: boolean
   locale: Locale
   editable: boolean
   go: (calendar: boolean) => void
@@ -126,40 +134,40 @@ function Navigation({
         </svg>
       </button>
       {editable && (
-        <>
-          <Button size="custom" className="size-14" aria-label={t.addDishes} onClick={add}>
-            <Plus size={29} strokeWidth={2.35} />
-          </Button>
-          <button
-            aria-label={t.calendar}
-            aria-current={calendar ? 'page' : undefined}
-            onClick={() => go(true)}
-          >
-            <svg width="26" height="26" viewBox="0 0 26 26" fill="currentColor">
+        <Button size="custom" className="size-14" aria-label={t.addDishes} onClick={add}>
+          <Plus size={29} strokeWidth={2.35} />
+        </Button>
+      )}
+      {canViewCalendar && (
+        <button
+          aria-label={t.calendar}
+          aria-current={calendar ? 'page' : undefined}
+          onClick={() => go(true)}
+        >
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="currentColor">
+            <rect
+              width="20"
+              height="18.5"
+              x="3"
+              y="3.75"
+              rx="2.4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+            />
+            <path d="M3 4h20v4H3z" />
+            {Array.from({ length: 12 }, (_, i) => (
               <rect
-                width="20"
-                height="18.5"
-                x="3"
-                y="3.75"
-                rx="2.4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
+                key={i}
+                x={6.5 + (i % 4) * 3.8}
+                y={10 + Math.floor(i / 4) * 3.5}
+                width="1.8"
+                height="1.8"
+                rx=".4"
               />
-              <path d="M3 4h20v4H3z" />
-              {Array.from({ length: 12 }, (_, i) => (
-                <rect
-                  key={i}
-                  x={6.5 + (i % 4) * 3.8}
-                  y={10 + Math.floor(i / 4) * 3.5}
-                  width="1.8"
-                  height="1.8"
-                  rx=".4"
-                />
-              ))}
-            </svg>
-          </button>
-        </>
+            ))}
+          </svg>
+        </button>
       )}
     </nav>
   )
@@ -244,16 +252,24 @@ function Workspace({
   const { locale, theme, weekStart, notifications: notificationsEnabled } = preferences
   const t = messages[locale]
   const endpoint = active && 'menus/' + active.id
-  const canViewSummary = active?.owner ?? true
-  const [{ page: settings, slide }, setSettings] = useState<{
+  const [menu, setMenu] = useState<Menu & { permissions?: MenuPermissions }>({
+    dishes: [],
+    meals: [],
+  })
+  const permissions = menu.permissions ?? active?.permissions
+  const canViewSummary = permissions?.viewSummary ?? false
+  const canViewCalendar = permissions?.viewCalendar ?? false
+  const canEditMenu = permissions?.editMenu ?? false
+  const canEditCalendar = canEditMenu && canViewCalendar
+  const [{ page, slide }, setSettings] = useState<{
     page: SettingsPage | null
     slide?: PageSlide
   }>(() => ({ page: settingsPage(user.admin, canViewSummary) }))
-  const settingsTarget = useRef(settings)
+  const settings = page === '#settings/summary' && !canViewSummary ? '#settings' : page
+  const settingsTarget = useRef(page)
   const viewTransition = useRef<ViewTransition | null>(null)
-  const [menu, setMenu] = useState<Menu>({ dishes: [], meals: [] })
-  const [menuLoaded, setMenuLoaded] = useState(!endpoint)
-  const [calendar, setCalendar] = useState(false)
+  const [calendarSelected, setCalendar] = useState(false)
+  const calendar = calendarSelected && canViewCalendar
   const [todayView, setTodayView] = useState(false)
   const [today, setToday] = useState(() => new Date())
   const [day, select] = useState(today)
@@ -350,7 +366,7 @@ function Workspace({
   }, [settings])
 
   function openSettings(page: SettingsPage) {
-    if (settingsPage(user.admin, canViewSummary) === page) return
+    if (settingsTarget.current === page) return
     if (!settings) menuScroll.current = window.scrollY
     window.history.pushState({ mynuSettings: true }, '', page)
     navigateSettings(page)
@@ -380,12 +396,16 @@ function Workspace({
     loading.current?.abort()
     const controller = new AbortController()
     loading.current = controller
-    request<Menu>(endpoint, 'GET', undefined, controller.signal)
+    request<Menu & { permissions: MenuPermissions }>(endpoint, 'GET', undefined, controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) {
           setMenu(result)
-          setMenuLoaded(true)
           setLoadError(false)
+          if (!result.permissions.viewSummary && settingsTarget.current === '#settings/summary') {
+            window.history.replaceState(window.history.state, '', '#settings')
+            navigateSettings('#settings')
+          }
+          if (!result.permissions.viewCalendar) setCalendar(false)
         }
       })
       .catch((error: unknown) => {
@@ -394,13 +414,21 @@ function Workspace({
           expired()
         } else {
           if (error instanceof RequestError && error.status === 404) {
-            setMenu({ dishes: [], meals: [] })
-            setMenuLoaded(false)
+            setMenu({
+              dishes: [],
+              meals: [],
+              permissions: {
+                viewSummary: false,
+                viewCalendar: false,
+                inviteMembers: false,
+                editMenu: false,
+              },
+            })
           }
           setLoadError(true)
         }
       })
-  }, [endpoint, expired])
+  }, [endpoint, expired, navigateSettings])
   const updateDay = useEffectEvent(() => {
     const now = new Date()
     if (dateKey(now) === dateKey(today)) return
@@ -470,7 +498,6 @@ function Workspace({
     setError(undefined)
     try {
       await action()
-      setMenuLoaded(true)
       setLoadError(false)
       done()
     } catch (e) {
@@ -710,16 +737,15 @@ function Workspace({
     <Alert className={panel ? undefined : 'app-alert'}>{t.working}</Alert>
   ) : null
 
-  if (settings === '#settings/summary') {
+  if (settings === '#settings/summary' && endpoint) {
     return (
       <Summary
         locale={locale}
-        menu={menuLoaded ? menu : undefined}
+        endpoint={endpoint}
         weekStart={weekStart}
         today={today}
         slide={slide}
-        loadError={loadError}
-        retry={load}
+        expired={expired}
         back={backFromSettings}
       />
     )
@@ -787,7 +813,7 @@ function Workspace({
           <ManageMenu
             locale={locale}
             userId={user.id}
-            active={active}
+            active={active && permissions ? { ...active, permissions } : active}
             menus={menus}
             select={selectMenu}
             update={updateMenu}
@@ -914,17 +940,23 @@ function Workspace({
               todayView={todayView}
               menu={menu}
               busy={busy}
-              add={(value) => {
-                if (dishes.length) {
-                  setSlot(value)
-                  open('choose')
-                } else {
-                  editDish(undefined, { date: dateKey(mealDay), slot: value })
-                }
-              }}
+              add={
+                canEditCalendar
+                  ? (value) => {
+                      if (dishes.length) {
+                        setSlot(value)
+                        open('choose')
+                      } else {
+                        editDish(undefined, { date: dateKey(mealDay), slot: value })
+                      }
+                    }
+                  : undefined
+              }
               edit={(meal) => {
                 const dish = dishes.find((dish) => dish.id === meal.dish)
-                if (dish) planMeal(dish, meal.date, meal.slot)
+                if (!dish) return
+                if (canEditCalendar) planMeal(dish, meal.date, meal.slot)
+                else showDish(dish)
               }}
             />
           ) : dishes.length ? (
@@ -934,7 +966,7 @@ function Workspace({
               locale={locale}
               choose={showDish}
             />
-          ) : active.owner ? (
+          ) : canEditMenu ? (
             <EmptyMenu add={() => editDish()} locale={locale} />
           ) : (
             <Alert className="app-alert">{t.noDishes}</Alert>
@@ -942,8 +974,9 @@ function Workspace({
         </main>
       </div>
       <Navigation
-        editable={active.owner}
+        editable={canEditMenu}
         calendar={calendar}
+        canViewCalendar={canViewCalendar}
         locale={locale}
         go={(value) => {
           setCalendar(value)
@@ -1057,13 +1090,13 @@ function Workspace({
               meals={menu.meals}
               busy={busy}
               schedule={
-                active.owner
+                canEditCalendar
                   ? (slot) => planMeal(detailDish, dateKey(detailDay), slot, true)
                   : undefined
               }
-              edit={active.owner ? () => editDish(detailDish) : undefined}
+              edit={canEditMenu ? () => editDish(detailDish) : undefined}
               remove={
-                active.owner
+                canEditMenu
                   ? () =>
                       void mutate(async () =>
                         setMenu(

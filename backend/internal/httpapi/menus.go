@@ -42,6 +42,26 @@ func (s *controller) menuMembers(w http.ResponseWriter, r *http.Request, u model
 	writeResult(w, members, err)
 }
 
+func (s *controller) saveMemberPermissions(w http.ResponseWriter, r *http.Request, u model.User) {
+	var input struct {
+		ViewSummary   *bool `json:"viewSummary"`
+		ViewCalendar  *bool `json:"viewCalendar"`
+		InviteMembers *bool `json:"inviteMembers"`
+		EditMenu      *bool `json:"editMenu"`
+	}
+	if !readJSON(w, r, &input) {
+		return
+	}
+	if input.ViewSummary == nil || input.ViewCalendar == nil || input.InviteMembers == nil || input.EditMenu == nil {
+		http.Error(w, "invalid-form", http.StatusBadRequest)
+		return
+	}
+	writeNoContent(w, s.app.SaveMemberPermissions(r.PathValue("menu"), u.ID, r.PathValue("member"), model.MenuPermissions{
+		ViewSummary: *input.ViewSummary, ViewCalendar: *input.ViewCalendar,
+		InviteMembers: *input.InviteMembers, EditMenu: *input.EditMenu,
+	}))
+}
+
 func (s *controller) removeMember(w http.ResponseWriter, r *http.Request, u model.User) {
 	writeNoContent(w, s.app.RemoveMember(r.PathValue("menu"), u.ID, r.PathValue("member")))
 }
@@ -55,6 +75,11 @@ func (s *controller) menu(w http.ResponseWriter, r *http.Request, u model.User) 
 	writeResult(w, menu, err)
 }
 
+func (s *controller) menuSummary(w http.ResponseWriter, r *http.Request, u model.User) {
+	data, err := s.app.MenuSummary(r.PathValue("menu"), u.ID)
+	writeResult(w, data, err)
+}
+
 func (s *controller) addDish(w http.ResponseWriter, r *http.Request, u model.User) {
 	s.saveDish(w, r, u, service.AddDish)
 }
@@ -65,7 +90,7 @@ func (s *controller) editDish(w http.ResponseWriter, r *http.Request, u model.Us
 
 func (s *controller) saveDish(w http.ResponseWriter, r *http.Request, u model.User, kind service.ChangeKind) {
 	menuID := r.PathValue("menu")
-	if err := s.app.CheckMenuOwner(menuID, u.ID); err != nil {
+	if err := s.app.CheckMenuEditor(menuID, u.ID); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -139,7 +164,7 @@ func (s *controller) changeMeal(kind service.ChangeKind) func(http.ResponseWrite
 		}
 		contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if kind == service.AddMeal && contentType == "multipart/form-data" {
-			if err := s.app.CheckMenuOwner(menuID, u.ID); err != nil {
+			if err := s.app.CheckMenuEditor(menuID, u.ID); err != nil {
 				writeError(w, err)
 				return
 			}

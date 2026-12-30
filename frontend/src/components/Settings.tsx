@@ -355,7 +355,7 @@ export function Settings({
           </button>
           <div className="settings-group">
             <Row icon={BookOpen} label={t.manageMenu} value={menuName} action={manageMenu} />
-            <Row icon={ChartBar} label={t.summary} action={openSummary} />
+            {openSummary && <Row icon={ChartBar} label={t.summary} action={openSummary} />}
           </div>
           <div className="settings-group">
             <Row icon={Bell} label={t.notifications} action={openNotifications} />

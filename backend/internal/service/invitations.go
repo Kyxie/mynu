@@ -74,11 +74,14 @@ func (s *Service) Invite(u model.User, menuID, address string) error {
 		Note:    "This invitation expires in 7 days.",
 	}
 	if menuID != "" {
-		name, err := tx.OwnedMenuName(menuID, u.ID)
+		menu, err := tx.MenuAccess(menuID, u.ID)
 		if err != nil {
 			return menuError(err)
 		}
-		member, err := tx.IsMenuMember(email, u.ID, menuID)
+		if !menu.Permissions.InviteMembers {
+			return ErrMenuNotFound
+		}
+		member, err := tx.IsMenuMember(email, menuID)
 		if err != nil {
 			return err
 		}
@@ -94,6 +97,7 @@ func (s *Service) Invite(u model.User, menuID, address string) error {
 				return ErrInvitationRequired
 			}
 		}
+		name := menu.Name
 		if name == "" {
 			name = "My menu"
 		}

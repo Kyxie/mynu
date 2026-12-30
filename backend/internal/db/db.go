@@ -31,6 +31,16 @@ CREATE TABLE IF NOT EXISTS members (
 	user_id TEXT NOT NULL REFERENCES users(id),
 	PRIMARY KEY (menu_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS member_permissions (
+	menu_id TEXT NOT NULL,
+	user_id TEXT NOT NULL,
+	view_summary INTEGER NOT NULL,
+	view_calendar INTEGER NOT NULL,
+	invite_members INTEGER NOT NULL,
+	edit_menu INTEGER NOT NULL,
+	PRIMARY KEY (menu_id, user_id),
+	FOREIGN KEY (menu_id, user_id) REFERENCES members(menu_id, user_id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS dishes (
 	id TEXT PRIMARY KEY,
 	menu_id TEXT NOT NULL REFERENCES menus(id) ON DELETE CASCADE,

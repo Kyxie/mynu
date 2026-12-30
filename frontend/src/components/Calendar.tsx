@@ -18,7 +18,7 @@ type MealProps = {
   locale: Locale
   day: Date
   menu: Menu
-  add: (slot: Slot) => void
+  add?: (slot: Slot) => void
   edit: (meal: Meal) => void
   busy: boolean
 }
@@ -420,15 +420,17 @@ function Meals({
           <section key={slot}>
             <div className="flex min-h-16 items-center justify-between">
               <h2>{t.slots[slot]}</h2>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="meal-add"
-                aria-label={t.addToSlot(t.slots[slot])}
-                onClick={() => add(slot)}
-              >
-                <Plus size={20} strokeWidth={2.5} />
-              </Button>
+              {add && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="meal-add"
+                  aria-label={t.addToSlot(t.slots[slot])}
+                  onClick={() => add(slot)}
+                >
+                  <Plus size={20} strokeWidth={2.5} />
+                </Button>
+              )}
             </div>
             {entries.length > 0 && (
               <div className="dish-grid">

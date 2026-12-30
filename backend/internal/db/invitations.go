@@ -70,11 +70,11 @@ func (q Queries) DeleteRegistrationInvitations(email string) error {
 	return err
 }
 
-func (q Queries) IsMenuMember(email, owner, id string) (bool, error) {
+func (q Queries) IsMenuMember(email, id string) (bool, error) {
 	var member bool
-	err := q.conn.QueryRow(`SELECT EXISTS(SELECT 1 FROM users x WHERE x.email = ? AND
-		(x.id = ? OR EXISTS(SELECT 1 FROM members WHERE menu_id = ? AND user_id = x.id)))`,
-		email, owner, id).Scan(&member)
+	err := q.conn.QueryRow(`SELECT EXISTS(SELECT 1 FROM menus m JOIN users u ON u.email = ?
+		WHERE m.id = ? AND (m.owner = u.id OR EXISTS(
+			SELECT 1 FROM members WHERE menu_id = m.id AND user_id = u.id)))`, email, id).Scan(&member)
 	return member, err
 }
 
