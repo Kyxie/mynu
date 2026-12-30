@@ -20,12 +20,66 @@ func (s *Service) Menus(userID string) ([]model.MenuInfo, error) {
 	return s.db.Menus(userID)
 }
 
+func (s *Service) MenuSelection(userID string) (model.MenuSelection, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return model.MenuSelection{}, err
+	}
+	defer tx.Rollback()
+	menus, err := tx.Menus(userID)
+	if err != nil {
+		return model.MenuSelection{}, err
+	}
+	selected, err := tx.SelectedMenu(userID)
+	if err != nil {
+		return model.MenuSelection{}, err
+	}
+	result := model.MenuSelection{Menus: menus}
+	for _, menu := range menus {
+		if menu.ID == selected {
+			result.MenuID = &menu.ID
+			return result, nil
+		}
+	}
+	if len(menus) > 0 {
+		result.MenuID = &menus[0].ID
+	}
+	return result, nil
+}
+
+func (s *Service) SelectMenu(userID, menuID string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.MenuAccess(menuID, userID); err != nil {
+		return menuError(err)
+	}
+	if err := tx.SelectMenu(userID, menuID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *Service) CreateMenu(owner, value string) (model.MenuInfo, error) {
 	name, err := Name(value)
 	if err != nil {
 		return model.MenuInfo{}, err
 	}
-	return createMenu(s.db.Queries, owner, name)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return model.MenuInfo{}, err
+	}
+	defer tx.Rollback()
+	menu, err := createMenu(tx.Queries, owner, name)
+	if err != nil {
+		return model.MenuInfo{}, err
+	}
+	if err := tx.SelectMenu(owner, menu.ID); err != nil {
+		return model.MenuInfo{}, err
+	}
+	return menu, tx.Commit()
 }
 
 func createMenu(q db.Queries, owner, name string) (model.MenuInfo, error) {

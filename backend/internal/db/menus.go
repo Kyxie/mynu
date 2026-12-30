@@ -25,6 +25,19 @@ func (q Queries) Menus(userID string) ([]model.MenuInfo, error) {
 	return collect(rows, func(r *sql.Rows, m *model.MenuInfo) error { return scanMenuInfo(r, m) })
 }
 
+func (q Queries) SelectedMenu(userID string) (string, error) {
+	var id string
+	err := q.conn.QueryRow(`SELECT COALESCE((SELECT menu_id FROM menu_selections WHERE user_id = ?), '')`,
+		userID).Scan(&id)
+	return id, err
+}
+
+func (q Queries) SelectMenu(userID, menuID string) error {
+	_, err := q.conn.Exec(`INSERT INTO menu_selections(user_id, menu_id) VALUES (?, ?)
+		ON CONFLICT(user_id) DO UPDATE SET menu_id = excluded.menu_id`, userID, menuID)
+	return err
+}
+
 func (q Queries) InsertMenu(id, owner, name string) error {
 	_, err := q.conn.Exec("INSERT INTO menus(id, owner, name) VALUES (?, ?, ?)", id, owner, name)
 	return err

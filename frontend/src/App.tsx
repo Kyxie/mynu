@@ -32,6 +32,7 @@ import {
   type AccessResult,
   type MenuInfo,
   type MenuPermissions,
+  type MenuSelection,
   type User,
 } from './lib/account'
 import { RequestError, request, requestImage } from './lib/api'
@@ -223,8 +224,8 @@ function Workspace({
   active,
   menus,
   selectMenu,
+  reloadMenus,
   updateMenu,
-  removeMenu,
   createMenu,
   importMenus,
   joinMenu,
@@ -239,9 +240,9 @@ function Workspace({
   preferenceError: boolean
   active?: MenuInfo
   menus: MenuInfo[]
-  selectMenu: (id: string) => void
+  selectMenu: (id: string) => Promise<void>
+  reloadMenus: () => void
   updateMenu: (menu: MenuInfo) => void
-  removeMenu: (id: string) => void
   createMenu: (menu: MenuInfo) => void
   importMenus: (menus: MenuInfo[]) => void
   joinMenu: (id: string) => Promise<void>
@@ -412,23 +413,13 @@ function Workspace({
         if (controller.signal.aborted) return
         if (error instanceof RequestError && error.status === 401) {
           expired()
+        } else if (error instanceof RequestError && error.status === 404) {
+          reloadMenus()
         } else {
-          if (error instanceof RequestError && error.status === 404) {
-            setMenu({
-              dishes: [],
-              meals: [],
-              permissions: {
-                viewSummary: false,
-                viewCalendar: false,
-                inviteMembers: false,
-                editMenu: false,
-              },
-            })
-          }
           setLoadError(true)
         }
       })
-  }, [endpoint, expired, navigateSettings])
+  }, [endpoint, expired, navigateSettings, reloadMenus])
   const updateDay = useEffectEvent(() => {
     const now = new Date()
     if (dateKey(now) === dateKey(today)) return
@@ -817,7 +808,7 @@ function Workspace({
             menus={menus}
             select={selectMenu}
             update={updateMenu}
-            remove={removeMenu}
+            remove={reloadMenus}
             create={createMenu}
             join={joinMenu}
           />
@@ -855,7 +846,7 @@ function Workspace({
             menus={menus}
             select={selectMenu}
             update={updateMenu}
-            remove={removeMenu}
+            remove={reloadMenus}
             create={createMenu}
             join={joinMenu}
           />
@@ -1150,12 +1141,9 @@ export function App() {
   const [token, setToken] = useState(accessToken)
   const [registration, setRegistration] = useState<AccessResult>()
   const [usedCode, setUsedCode] = useState<UsedLoginCode>()
-  const [session, setSession] = useState<{
-    user: User
-    menus?: MenuInfo[]
-    preferences?: Preferences
-  } | null>()
-  const [activeId, setActiveId] = useState<string>()
+  const [session, setSession] = useState<
+    ({ user: User; preferences?: Preferences } & Partial<MenuSelection>) | null
+  >()
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
   const [savingPreferences, setSavingPreferences] = useState(false)
@@ -1190,9 +1178,9 @@ export function App() {
           )
           if (!signal.aborted) clearLegacyPreferences()
         }
-        const menus = await request<MenuInfo[]>('menus', 'GET', undefined, signal)
+        const selection = await request<MenuSelection>('menus/current', 'GET', undefined, signal)
         if (!signal.aborted) {
-          setSession({ user, menus, preferences })
+          setSession({ user, preferences, ...selection })
           setError(false)
           setPreferenceError(false)
         }
@@ -1228,9 +1216,8 @@ export function App() {
     setToken(undefined)
   }
 
-  async function complete({ user, menuId }: AccessResult, resendAt?: number) {
+  async function complete({ user }: AccessResult, resendAt?: number) {
     if (resendAt !== undefined) setUsedCode({ email: user.email, resendAt })
-    setActiveId(menuId ?? (registration?.user.id === user.id ? registration.menuId : undefined))
     setRegistration(undefined)
     setSession({ user })
     setError(false)
@@ -1240,9 +1227,14 @@ export function App() {
 
   const expired = useCallback(() => {
     resetLocation()
-    setActiveId(undefined)
     setSession(null)
     setError(false)
+  }, [])
+
+  const reloadMenus = useCallback(() => {
+    setSession((state) => state && { user: state.user, preferences: state.preferences })
+    setError(false)
+    setRetry((value) => value + 1)
   }, [])
 
   if (session !== undefined && (token !== undefined || session === null)) {
@@ -1255,7 +1247,6 @@ export function App() {
         registeredEmail={registration?.user.email ?? ''}
         onRegistered={(result) => {
           setRegistration(result)
-          setActiveId(undefined)
           setSession(null)
           closeAccess()
         }}
@@ -1286,7 +1277,7 @@ export function App() {
     )
   }
 
-  const active = session.menus.find((menu) => menu.id === activeId) ?? session.menus[0]
+  const active = session.menus.find((menu) => menu.id === session.menuId)
 
   function updateMenus(update: (menus: MenuInfo[]) => MenuInfo[]) {
     setSession((state) => (state?.menus ? { ...state, menus: update(state.menus) } : state))
@@ -1318,30 +1309,38 @@ export function App() {
       preferenceError={preferenceError}
       active={active}
       menus={session.menus}
-      selectMenu={setActiveId}
+      selectMenu={async (menuId) => {
+        try {
+          await request('menus/current', 'PUT', { menuId })
+          setSession((state) => (state?.user.id === session.user.id ? { ...state, menuId } : state))
+        } catch (error) {
+          if (error instanceof RequestError && error.status === 401) expired()
+          else if (error instanceof RequestError && error.status === 404) reloadMenus()
+          else throw error
+        }
+      }}
+      reloadMenus={reloadMenus}
       updateMenu={(menu) =>
         updateMenus((menus) => menus.map((item) => (item.id === menu.id ? menu : item)))
       }
-      removeMenu={(id) => {
-        updateMenus((menus) => menus.filter((menu) => menu.id !== id))
-        setActiveId(undefined)
-      }}
       createMenu={(menu) => {
         if (!active) resetLocation()
-        updateMenus((menus) => [...menus, menu])
-        setActiveId(menu.id)
+        setSession((state) =>
+          state?.menus ? { ...state, menus: [...state.menus, menu], menuId: menu.id } : state,
+        )
       }}
       importMenus={(imported) => {
-        if (!active) resetLocation()
-        updateMenus((menus) => [...menus, ...imported])
+        if (!active) {
+          resetLocation()
+          reloadMenus()
+        } else {
+          updateMenus((menus) => [...menus, ...imported])
+        }
       }}
       joinMenu={async (id) => {
         await request('invitations/' + id + '/accept', 'POST')
         resetLocation()
-        setActiveId(id)
-        setSession((state) => state && { user: state.user, preferences: state.preferences })
-        setError(false)
-        setRetry((value) => value + 1)
+        reloadMenus()
       }}
       updateUser={(user) => {
         setSession((state) => (state?.user.id === user.id ? { ...state, user } : state))

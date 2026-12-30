@@ -95,6 +95,11 @@ type MenuInfo struct {
 	Permissions MenuPermissions `json:"permissions"`
 }
 
+type MenuSelection struct {
+	MenuID *string    `json:"menuId"`
+	Menus  []MenuInfo `json:"menus"`
+}
+
 type MenuPermissions struct {
 	ViewSummary   bool `json:"viewSummary"`
 	ViewCalendar  bool `json:"viewCalendar"`

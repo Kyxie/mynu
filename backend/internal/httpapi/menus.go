@@ -15,6 +15,25 @@ func (s *controller) menuList(w http.ResponseWriter, _ *http.Request, u model.Us
 	writeResult(w, menus, err)
 }
 
+func (s *controller) menuSelection(w http.ResponseWriter, _ *http.Request, u model.User) {
+	selection, err := s.app.MenuSelection(u.ID)
+	writeResult(w, selection, err)
+}
+
+func (s *controller) selectMenu(w http.ResponseWriter, r *http.Request, u model.User) {
+	var input struct {
+		MenuID string `json:"menuId"`
+	}
+	if !readJSON(w, r, &input) {
+		return
+	}
+	if input.MenuID == "" {
+		http.Error(w, "invalid-form", http.StatusBadRequest)
+		return
+	}
+	writeNoContent(w, s.app.SelectMenu(u.ID, input.MenuID))
+}
+
 func (s *controller) createMenu(w http.ResponseWriter, r *http.Request, u model.User) {
 	var input struct{ Name string }
 	if !readJSON(w, r, &input) {

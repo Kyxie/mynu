@@ -208,9 +208,12 @@ function MenuSwitcher({
   locale: Locale
   active: MenuInfo
   menus: MenuInfo[]
-  select: (id: string) => void
+  select: (id: string) => Promise<void>
 }) {
   const t = messages[locale]
+  const [open, setOpen] = useState(false)
+  const [switching, setSwitching] = useState(false)
+  const [error, setError] = useState<string>()
   const name = active.name || t.myMenu
   const details = (
     <>
@@ -221,8 +224,31 @@ function MenuSwitcher({
 
   if (menus.length === 1) return <div className="menu-current-option">{details}</div>
 
+  async function choose(id: string) {
+    if (switching) return
+    setSwitching(true)
+    setError(undefined)
+    try {
+      await select(id)
+      setOpen(false)
+    } catch (error) {
+      setError(accountError(error, locale))
+    } finally {
+      setSwitching(false)
+    }
+  }
+
   return (
-    <Drawer autoFocus>
+    <Drawer
+      autoFocus
+      open={open}
+      onOpenChange={(value) => {
+        if (switching) return
+        setError(undefined)
+        setOpen(value)
+      }}
+      dismissible={!switching}
+    >
       <DrawerTrigger asChild>
         <button type="button" className="menu-current-option">
           {details}
@@ -238,6 +264,7 @@ function MenuSwitcher({
               size="icon"
               className="menu-switcher-close"
               aria-label={t.cancel}
+              disabled={switching}
             >
               <X size={19} aria-hidden />
             </Button>
@@ -245,19 +272,20 @@ function MenuSwitcher({
         </div>
         <div className="menu-switcher-list settings-group">
           {menus.map((menu) => (
-            <DrawerClose asChild key={menu.id}>
-              <button
-                type="button"
-                className="settings-row"
-                aria-current={menu.id === active.id ? 'true' : undefined}
-                onClick={() => select(menu.id)}
-              >
-                <span>{menu.name || t.myMenu}</span>
-                {menu.id === active.id && <Check size={18} aria-hidden />}
-              </button>
-            </DrawerClose>
+            <button
+              key={menu.id}
+              type="button"
+              className="settings-row"
+              aria-current={menu.id === active.id ? 'true' : undefined}
+              disabled={switching}
+              onClick={() => void choose(menu.id)}
+            >
+              <span>{menu.name || t.myMenu}</span>
+              {menu.id === active.id && <Check size={18} aria-hidden />}
+            </button>
           ))}
         </div>
+        {error && <Alert variant="error">{error}</Alert>}
       </DrawerContent>
     </Drawer>
   )
@@ -278,9 +306,9 @@ export function ManageMenu({
   userId: string
   active?: MenuInfo
   menus: MenuInfo[]
-  select: (id: string) => void
+  select: (id: string) => Promise<void>
   update: (menu: MenuInfo) => void
-  remove: (id: string) => void
+  remove: () => void
   create: (menu: MenuInfo) => void
   join: (id: string) => Promise<void>
 }) {
@@ -380,7 +408,7 @@ export function ManageMenu({
             destructive: true,
             run: async () => {
               await request(path + '/membership', 'DELETE')
-              remove(menu.id)
+              remove()
             },
           }),
       }
@@ -558,7 +586,7 @@ export function ManageMenu({
                 destructive: true,
                 run: async () => {
                   await request(endpoint, 'DELETE')
-                  remove(active.id)
+                  remove()
                 },
               })
             }

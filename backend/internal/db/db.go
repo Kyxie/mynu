@@ -41,6 +41,15 @@ CREATE TABLE IF NOT EXISTS member_permissions (
 	PRIMARY KEY (menu_id, user_id),
 	FOREIGN KEY (menu_id, user_id) REFERENCES members(menu_id, user_id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS menu_selections (
+	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	menu_id TEXT NOT NULL REFERENCES menus(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS menu_selections_menu ON menu_selections(menu_id);
+CREATE TRIGGER IF NOT EXISTS clear_selection_after_leaving
+AFTER DELETE ON members BEGIN
+	DELETE FROM menu_selections WHERE user_id = old.user_id AND menu_id = old.menu_id;
+END;
 CREATE TABLE IF NOT EXISTS dishes (
 	id TEXT PRIMARY KEY,
 	menu_id TEXT NOT NULL REFERENCES menus(id) ON DELETE CASCADE,

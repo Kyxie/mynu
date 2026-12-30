@@ -402,6 +402,19 @@ func (s *Service) RestoreBackup(owner, id string) ([]model.MenuInfo, error) {
 		}
 		imported = append(imported, menu)
 	}
+	selected, err := tx.SelectedMenu(owner)
+	if err != nil {
+		return nil, err
+	}
+	if selected == "" {
+		first := imported[0].ID
+		if len(existing) > 0 {
+			first = existing[0].ID
+		}
+		if err := tx.SelectMenu(owner, first); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}

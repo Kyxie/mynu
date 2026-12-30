@@ -151,6 +151,10 @@ func TestPortableBackupRoundTrip(t *testing.T) {
 	if len(imported) != 2 || imported[0].ID == menuID || !imported[0].Owner || imported[0].Name == "Dinner" {
 		t.Fatalf("expected two new owned menus: %+v", imported)
 	}
+	selection := decode[model.MenuSelection](t, call(t, h, "GET", "/api/menus/current", nil, admin, 200))
+	if selection.MenuID == nil || *selection.MenuID != privateID {
+		t.Fatal("restoring menus changed the current menu")
+	}
 	newPath := "/api/menus/" + imported[0].ID
 	call(t, h, "GET", newPath, nil, guest, 404)
 	data := decode[model.Menu](t, call(t, h, "GET", newPath, nil, admin, 200))

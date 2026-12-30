@@ -9,6 +9,7 @@ export type MenuPermissions = {
   editMenu: boolean
 }
 export type MenuInfo = { id: string; name: string; owner: boolean; permissions: MenuPermissions }
+export type MenuSelection = { menuId: string | null; menus: MenuInfo[] }
 export type Member = {
   id: string
   name: string

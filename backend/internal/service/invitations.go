@@ -247,6 +247,9 @@ func joinMenu(tx db.Tx, id string, u model.User) error {
 	if err := tx.InsertMember(id, u.ID); err != nil {
 		return err
 	}
+	if err := tx.SelectMenu(u.ID, id); err != nil {
+		return err
+	}
 	// Consume every outstanding invitation so old links cannot restore the membership.
 	return tx.DeleteMenuInvitations(id, u.Email)
 }
