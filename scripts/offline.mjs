@@ -2,6 +2,16 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 const dist = 'frontend/dist'
+const indexPath = `${dist}/index.html`
+const index = readFileSync(indexPath, 'utf8')
+const touchIcon = readFileSync(`${dist}/apple-touch-icon.png`).toString('base64')
+
+// Safari on iOS 27 can fall back to a monogram when the install sheet fetches the icon separately.
+writeFileSync(
+  indexPath,
+  index.replace('href="/apple-touch-icon.png"', `href="data:image/png;base64,${touchIcon}"`),
+)
+
 const files = readdirSync(dist, { recursive: true, withFileTypes: true }).filter(
   (file) => file.isFile() && file.name !== 'sw.js',
 )

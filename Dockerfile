@@ -6,6 +6,7 @@ RUN HUSKY=0 pnpm install --frozen-lockfile
 COPY vite.config.ts tsconfig.json ./
 COPY frontend/ frontend/
 COPY scripts/offline.mjs scripts/
+ARG VITE_APP_VERSION
 RUN pnpm build
 
 FROM --platform=$BUILDPLATFORM golang:1.25.5-alpine3.23 AS backend

@@ -29,6 +29,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
+        env:
+          VITE_APP_VERSION: ${{ github.ref_name }}
       - run: docker compose -f docker-compose.dev.yml run --rm --no-deps backend go test ./...
 
       - uses: docker/setup-qemu-action@v3
@@ -58,6 +60,7 @@ jobs:
       - uses: docker/build-push-action@v5
         with:
           context: .
+          build-args: VITE_APP_VERSION=${{ github.ref_name }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

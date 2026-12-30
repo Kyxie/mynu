@@ -23,7 +23,7 @@ verify:
 
 # Build the production image locally.
 prod-build:
-    docker build -t mynu:local .
+    docker build --build-arg VITE_APP_VERSION -t mynu:local .
 
 # Pull and start the published image.
 up:

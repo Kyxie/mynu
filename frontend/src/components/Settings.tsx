@@ -19,6 +19,7 @@ import { languages, messages, type Locale } from '@/lib/locale'
 import { themes, type Theme } from '@/lib/preferences'
 
 const BackupRestore = lazy(() => import('./BackupRestore'))
+const appVersion: string | undefined = import.meta.env.VITE_APP_VERSION
 
 function Row({
   icon: Icon,
@@ -338,6 +339,7 @@ export function Settings({
               <Row icon={Shield} label={t.admin} action={openAdmin} />
             </div>
           )}
+          {appVersion && <small className="settings-version">{appVersion}</small>}
         </>
       )}
     </main>

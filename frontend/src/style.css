@@ -454,6 +454,12 @@ header .glass,
   background: var(--theme-surface);
   border-radius: 20px;
 }
+.settings-version {
+  margin-block-start: auto;
+  color: var(--color-muted-foreground);
+  font-size: 0.75rem;
+  text-align: center;
+}
 .settings-row {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto 18px;
