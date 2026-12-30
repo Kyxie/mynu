@@ -16,6 +16,11 @@ func (s *controller) photo(w http.ResponseWriter, r *http.Request, u model.User)
 	servePhoto(w, r, path, err)
 }
 
+func (s *controller) adminAvatar(w http.ResponseWriter, r *http.Request, u model.User) {
+	path, err := s.app.AdminAvatarPhoto(r.PathValue("id"), u)
+	servePhoto(w, r, path, err)
+}
+
 func (s *controller) menuAvatar(w http.ResponseWriter, r *http.Request, u model.User) {
 	path, err := s.app.MenuAvatarPhoto(r.PathValue("menu"), r.PathValue("id"), u.ID)
 	servePhoto(w, r, path, err)

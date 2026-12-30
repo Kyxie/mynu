@@ -8,7 +8,7 @@ import type { User } from '@/lib/account'
 import { RequestError, request } from '@/lib/api'
 import { messages, type Locale } from '@/lib/locale'
 
-type DirectoryAccount = Omit<User, 'avatar'> & { blocked?: boolean }
+type DirectoryAccount = User & { blocked?: boolean }
 type Directory = { users: DirectoryAccount[]; invitations: string[] }
 
 export function AdminUsers({ locale, expired }: { locale: Locale; expired: () => void }) {
@@ -21,35 +21,45 @@ export function AdminUsers({ locale, expired }: { locale: Locale; expired: () =>
 
   useEffect(() => {
     const controller = new AbortController()
+    let refreshing = false
+
     async function load() {
+      if (refreshing) return
+      refreshing = true
       try {
-        const invitations = await request<string[]>(
-          'admin/invitations',
-          'GET',
-          undefined,
-          controller.signal,
-        )
-        const users = await request<Directory['users']>(
-          'admin/users',
-          'GET',
-          undefined,
-          controller.signal,
-        )
+        const [invitations, users] = await Promise.all([
+          request<string[]>('admin/invitations', 'GET', undefined, controller.signal),
+          request<Directory['users']>('admin/users', 'GET', undefined, controller.signal),
+        ])
         if (!controller.signal.aborted) {
           const registered = new Set(users.map((user) => user.email))
           setDirectory({
             users,
             invitations: invitations.filter((email) => !registered.has(email)),
           })
+          setLoadError(false)
         }
       } catch (error) {
         if (controller.signal.aborted) return
         if (error instanceof RequestError && error.status === 401) expired()
         else setLoadError(true)
+      } finally {
+        refreshing = false
       }
     }
+
+    function refreshWhenVisible() {
+      if (!document.hidden) void load()
+    }
+
     void load()
-    return () => controller.abort()
+    const timer = window.setInterval(refreshWhenVisible, 5000)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+    }
   }, [attempt, expired])
 
   function reload() {
@@ -99,6 +109,7 @@ export function AdminUsers({ locale, expired }: { locale: Locale; expired: () =>
         ...directory.users.map((user) => ({
           id: user.id,
           name: user.name,
+          avatarSrc: user.avatar && `/api/admin/avatars/${user.avatar}`,
           detail: user.email,
           status: user.admin ? t.admin : user.blocked ? t.blockedUser : undefined,
           actions: userActions(user),

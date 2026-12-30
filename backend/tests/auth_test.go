@@ -403,13 +403,35 @@ func TestAdminUserList(t *testing.T) {
 	register(t, h, mailedToken(t, deliver, guestEmail), "Guest")
 	call(t, h, "POST", "/api/invitations", map[string]string{"email": extraEmail}, admin, 204)
 	mailedToken(t, deliver, extraEmail)
-	accounts := decode[[]auth.Account](t, call(t, h, "GET", path, nil, admin, 200))
+	accounts := decode[[]user](t, call(t, h, "GET", path, nil, admin, 200))
 	if len(accounts) != 2 || accounts[0].Email != adminEmail || !accounts[0].Admin ||
-		accounts[1].Email != guestEmail || accounts[1].Name != "Guest" || accounts[1].Admin || accounts[1].ID == "" {
+		accounts[1].Email != guestEmail || accounts[1].Name != "Guest" || accounts[1].Admin ||
+		accounts[1].ID == "" || accounts[1].Avatar != "" {
 		t.Fatal("expected the administrator and the registered guest in the user list")
 	}
 	guest := login(t, h, deliver, guestEmail)
 	call(t, h, "GET", path, nil, guest, 403)
+
+	var jpegBytes bytes.Buffer
+	if err := jpeg.Encode(&jpegBytes, image.NewRGBA(image.Rect(0, 0, 12, 12)), nil); err != nil {
+		t.Fatal(err)
+	}
+	photo := jpegBytes.Bytes()
+	first := decode[user](t, send(t, h, form(t, "PATCH", "/api/account", "Guest", photo), guest, 200))
+	updated := decode[user](t, send(t, h, form(t, "PATCH", "/api/account", "Guest", photo), guest, 200))
+	accounts = decode[[]user](t, call(t, h, "GET", path, nil, admin, 200))
+	if len(accounts) != 2 || accounts[1].Avatar == "" || accounts[1].Avatar != updated.Avatar {
+		t.Fatal("user list did not return the updated avatar")
+	}
+	const avatars = "/api/admin/avatars/"
+	avatarPath := avatars + accounts[1].Avatar
+	res := call(t, h, "GET", avatarPath, nil, admin, 200)
+	if !bytes.Equal(res.Body.Bytes(), photo) || res.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("expected the uploaded avatar with caching disabled")
+	}
+	call(t, h, "GET", avatarPath, nil, guest, 403)
+	call(t, h, "GET", avatarPath, nil, nil, 401)
+	call(t, h, "GET", avatars+first.Avatar, nil, admin, 404)
 }
 
 func TestBlockingAccountRevokesAccess(t *testing.T) {

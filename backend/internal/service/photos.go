@@ -5,6 +5,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+
+	"github.com/kyxie/mynu/internal/model"
 )
 
 func (s *Service) photoPath(id string) string {
@@ -60,6 +62,23 @@ func (s *Service) AvatarPhoto(id, avatar string) (string, error) {
 		return "", ErrPhotoNotFound
 	}
 	return s.photoPath(avatar), nil
+}
+
+func (s *Service) AdminAvatarPhoto(id string, viewer model.User) (string, error) {
+	if !viewer.Admin {
+		return "", ErrAdminRequired
+	}
+	if !validID(id) {
+		return "", ErrPhotoNotFound
+	}
+	exists, err := s.db.AvatarExists(id)
+	if err != nil {
+		return "", err
+	}
+	if !exists {
+		return "", ErrPhotoNotFound
+	}
+	return s.photoPath(id), nil
 }
 
 func (s *Service) MenuAvatarPhoto(menuID, id, viewerID string) (string, error) {

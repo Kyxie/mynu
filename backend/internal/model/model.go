@@ -13,7 +13,7 @@ type User struct {
 }
 
 type DirectoryAccount struct {
-	auth.Account
+	User
 	Blocked bool `json:"blocked,omitempty"`
 }
 

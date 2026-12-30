@@ -13,14 +13,15 @@ func (q Queries) AdminEmail() (string, error) {
 }
 
 func (q Queries) Accounts() ([]model.DirectoryAccount, error) {
-	rows, err := q.conn.Query(`SELECT id, email, name, admin, b.user_id IS NOT NULL
-		FROM users LEFT JOIN blocked_accounts b ON b.user_id = users.id
-		ORDER BY admin DESC, name COLLATE NOCASE, email`)
+	rows, err := q.conn.Query(`SELECT u.id, u.email, u.name, u.admin, COALESCE(a.photo_id, ''), b.user_id IS NOT NULL
+		FROM users u LEFT JOIN blocked_accounts b ON b.user_id = u.id
+		LEFT JOIN avatars a ON a.user_id = u.id
+		ORDER BY u.admin DESC, u.name COLLATE NOCASE, u.email`)
 	if err != nil {
 		return nil, err
 	}
 	return collect(rows, func(r *sql.Rows, account *model.DirectoryAccount) error {
-		return r.Scan(&account.ID, &account.Email, &account.Name, &account.Admin, &account.Blocked)
+		return r.Scan(&account.ID, &account.Email, &account.Name, &account.Admin, &account.Avatar, &account.Blocked)
 	})
 }
 
@@ -35,6 +36,12 @@ func (q Queries) Avatar(userID string) (string, error) {
 	err := q.conn.QueryRow(`SELECT COALESCE((SELECT photo_id FROM avatars WHERE user_id = ?), '')`,
 		userID).Scan(&avatar)
 	return avatar, err
+}
+
+func (q Queries) AvatarExists(photoID string) (bool, error) {
+	var exists bool
+	err := q.conn.QueryRow("SELECT EXISTS(SELECT 1 FROM avatars WHERE photo_id = ?)", photoID).Scan(&exists)
+	return exists, err
 }
 
 func (q Queries) UpdateProfile(userID string, name *string) (string, string, error) {

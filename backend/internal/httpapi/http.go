@@ -39,6 +39,7 @@ func Handler(app *service.Service, authentication *auth.Service, assets fs.FS, c
 	mux.HandleFunc("DELETE /api/account", s.authenticated(s.deleteAccount))
 	mux.HandleFunc("GET /api/account/avatar/{id}", s.authenticated(s.accountAvatar))
 	mux.HandleFunc("GET /api/admin/users", s.authenticated(s.accounts))
+	mux.HandleFunc("GET /api/admin/avatars/{id}", s.authenticated(s.adminAvatar))
 	mux.HandleFunc("PUT /api/admin/users/{user}/block", s.authenticated(s.blockAccount))
 	mux.HandleFunc("DELETE /api/admin/users/{user}/block", s.authenticated(s.blockAccount))
 	mux.HandleFunc("GET /api/admin/invitations", s.authenticated(s.pendingRegistrations))
