@@ -244,6 +244,8 @@ const en = {
   backupRestore: 'Backup and restore',
   backupClose: 'Close backup and restore',
   backupExport: 'Export',
+  backupSelectMenus: 'Select menus',
+  backupSelectAll: 'Select all',
   backupImport: 'Import',
   backupCreateMenus: 'Import as new menus',
   backupContents: (dishes: number, meals: number, photos: number) =>
@@ -489,6 +491,8 @@ export const messages: Record<Locale, typeof en> = {
     backupRestore: '备份与恢复',
     backupClose: '关闭备份与恢复',
     backupExport: '导出',
+    backupSelectMenus: '选择要导出的菜单',
+    backupSelectAll: '全选',
     backupImport: '导入',
     backupCreateMenus: '导入为新菜单',
     backupContents: (dishes, meals, photos) =>

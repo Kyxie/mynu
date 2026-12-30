@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { ChevronRight, FileDown } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react'
+import { ChevronLeft, ChevronRight, FileDown } from 'lucide-react'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
@@ -24,16 +24,24 @@ export default function BackupRestore({
 }) {
   const t = messages[locale]
   const [open, setOpen] = useState(false)
+  const [selecting, setSelecting] = useState(false)
+  const [selection, setSelection] = useState<Set<string>>(() => new Set())
   const [preview, setPreview] = useState<Preview>()
   const [progress, setProgress] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [complete, setComplete] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const transfer = useRef<AbortController>(null)
   const upload = useRef('')
+  const selectedMenus = menus.filter((menu) => selection.has(menu.id))
+  const allSelected = menus.length > 0 && selectedMenus.length === menus.length
 
   useEffect(() => () => transfer.current?.abort(), [])
+  useLayoutEffect(() => {
+    if (open) heading.current?.focus()
+  }, [open, selecting])
 
   function clearUpload() {
     if (upload.current) void request(upload.current, 'DELETE').catch(() => {})
@@ -44,6 +52,7 @@ export default function BackupRestore({
   function changeOpen(value: boolean) {
     if (!value) {
       clearUpload()
+      setSelecting(false)
       setError('')
       setComplete(false)
     }
@@ -84,8 +93,26 @@ export default function BackupRestore({
     }
   }
 
+  function showSelection(value: boolean) {
+    setSelecting(value)
+    setSelection(new Set())
+    setError('')
+    setComplete(false)
+  }
+
+  function toggleMenu(id: string, checked: boolean) {
+    setSelection((selection) => {
+      const next = new Set(selection)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
   function download() {
-    void run((signal) => requestDownload('backups/export', signal))
+    if (selectedMenus.length === 0) return
+    const query = new URLSearchParams(selectedMenus.map(({ id }) => ['menu', id]))
+    void run((signal) => requestDownload(`backups/export?${query}`, signal))
   }
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
@@ -145,9 +172,25 @@ export default function BackupRestore({
       </DrawerTrigger>
       <DrawerContent closeLabel={busy ? undefined : t.backupClose}>
         <div className="space-y-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] pt-3">
-          <DrawerTitle className="text-center text-2xl font-bold">
-            {preview ? t.backupImport : t.backupRestore}
-          </DrawerTitle>
+          <div
+            className={selecting ? 'relative flex min-h-11 items-center justify-center px-11' : ''}
+          >
+            {selecting && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="absolute start-0"
+                aria-label={t.back}
+                disabled={busy}
+                onClick={() => showSelection(false)}
+              >
+                <ChevronLeft size={23} aria-hidden />
+              </Button>
+            )}
+            <DrawerTitle ref={heading} tabIndex={-1} className="text-center text-2xl font-bold">
+              {selecting ? t.backupSelectMenus : preview ? t.backupImport : t.backupRestore}
+            </DrawerTitle>
+          </div>
           <input
             ref={picker}
             type="file"
@@ -155,7 +198,42 @@ export default function BackupRestore({
             hidden
             onChange={chooseFile}
           />
-          {preview ? (
+          {selecting ? (
+            <>
+              <fieldset className="settings-group backup-menu-list" disabled={busy}>
+                {menus.length > 1 && (
+                  <label className="settings-row">
+                    <span>{t.backupSelectAll}</span>
+                    <input
+                      type="checkbox"
+                      className="size-5 accent-primary"
+                      checked={allSelected}
+                      ref={(input) => {
+                        if (input) input.indeterminate = !allSelected && selectedMenus.length > 0
+                      }}
+                      onChange={(event) => {
+                        setSelection(new Set(event.target.checked ? menus.map(({ id }) => id) : []))
+                      }}
+                    />
+                  </label>
+                )}
+                {menus.map((menu) => (
+                  <label className="settings-row" key={menu.id}>
+                    <span>{menu.name || t.myMenu}</span>
+                    <input
+                      type="checkbox"
+                      className="size-5 accent-primary"
+                      checked={selection.has(menu.id)}
+                      onChange={(event) => toggleMenu(menu.id, event.target.checked)}
+                    />
+                  </label>
+                ))}
+              </fieldset>
+              <Button disabled={busy || selectedMenus.length === 0} onClick={download}>
+                {t.backupExport}
+              </Button>
+            </>
+          ) : preview ? (
             <>
               <ul className="space-y-3">
                 {preview.menus.map((menu, index) => (
@@ -178,7 +256,11 @@ export default function BackupRestore({
             </>
           ) : (
             <div className="grid grid-cols-2 gap-3">
-              <Button variant="outline" disabled={busy || menus.length === 0} onClick={download}>
+              <Button
+                variant="outline"
+                disabled={busy || menus.length === 0}
+                onClick={() => showSelection(true)}
+              >
                 {t.backupExport}
               </Button>
               <Button variant="outline" disabled={busy} onClick={() => picker.current?.click()}>

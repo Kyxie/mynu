@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"sync"
 	"time"
@@ -13,7 +14,12 @@ import (
 )
 
 func (s *controller) exportBackup(w http.ResponseWriter, r *http.Request, user model.User) {
-	archive, err := s.app.PrepareBackup(user.ID)
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		writeError(w, service.ErrInvalidBackup)
+		return
+	}
+	archive, err := s.app.PrepareBackup(user.ID, query["menu"])
 	if err != nil {
 		writeError(w, err)
 		return

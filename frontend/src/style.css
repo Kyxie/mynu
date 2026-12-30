@@ -509,6 +509,10 @@ header .glass,
 .settings-row:disabled .settings-indicator {
   color: var(--theme-outline);
 }
+.backup-menu-list .settings-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  cursor: pointer;
+}
 .notification-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -24,7 +24,7 @@ func TestPortableBackupRoundTrip(t *testing.T) {
 	h := s.Handler()
 	admin := login(t, h, deliver, adminEmail)
 	menuID := createTestMenu(t, h, admin, "Dinner")
-	createTestMenu(t, h, admin, "Private lunch")
+	privateID := createTestMenu(t, h, admin, "Private lunch")
 	menuPath := "/api/menus/" + menuID
 	call(t, h, "POST", menuPath+"/invitations", map[string]string{"email": guestEmail}, admin, 204)
 	register(t, h, mailedToken(t, deliver, guestEmail), "Guest")
@@ -66,6 +66,10 @@ func TestPortableBackupRoundTrip(t *testing.T) {
 
 	const exportPath = "/api/backups/export"
 	call(t, h, "GET", exportPath, nil, nil, 401)
+	call(t, h, "GET", exportPath+"?menu=%", nil, admin, 400)
+	call(t, h, "GET", exportPath+"?menu=", nil, admin, 404)
+	call(t, h, "HEAD", exportPath+"?menu="+privateID, nil, guest, 404)
+	call(t, h, "GET", exportPath+"?menu="+menuID+"&menu="+privateID, nil, guest, 404)
 	stage := func(data []byte, session *http.Cookie) string {
 		t.Helper()
 		path := "/api/backups/import/" + auth.NewToken(16)
@@ -76,7 +80,10 @@ func TestPortableBackupRoundTrip(t *testing.T) {
 		}
 		return path
 	}
-	sharedZIP := call(t, h, "GET", exportPath, nil, guest, 200).Body.Bytes()
+	createTestMenu(t, h, guest, "Guest private menu")
+	sharedExport := exportPath + "?menu=" + menuID
+	call(t, h, "HEAD", sharedExport, nil, guest, 200)
+	sharedZIP := call(t, h, "GET", sharedExport, nil, guest, 200).Body.Bytes()
 	sharedArchive, err := zip.NewReader(bytes.NewReader(sharedZIP), int64(len(sharedZIP)))
 	if err != nil {
 		t.Fatal(err)
@@ -96,8 +103,25 @@ func TestPortableBackupRoundTrip(t *testing.T) {
 	if !slices.Equal(sharedPreview.Menus, []service.BackupMenuPreview{wantShared}) {
 		t.Fatalf("member backup must contain only accessible data: %+v", sharedPreview)
 	}
-	createTestMenu(t, h, guest, "Guest private menu")
+	privateZIP := call(t, h, "GET", exportPath+"?menu="+privateID, nil, admin, 200).Body.Bytes()
+	privateArchive, err := zip.NewReader(bytes.NewReader(privateZIP), int64(len(privateZIP)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(privateArchive.File) != 1 || privateArchive.File[0].Name != "manifest.json" {
+		t.Fatal("export of an empty menu contains files from another menu")
+	}
+	privatePath := stage(privateZIP, admin)
+	privatePreview := decode[service.BackupPreview](t, call(t, h, "GET", privatePath, nil, admin, 200))
+	if !slices.Equal(privatePreview.Menus, []service.BackupMenuPreview{{Name: "Private lunch"}}) {
+		t.Fatalf("unexpected selected menu: %+v", privatePreview)
+	}
+
 	encoded := call(t, h, "GET", exportPath, nil, admin, 200).Body.Bytes()
+	multiExport := exportPath + "?menu=" + privateID + "&menu=" + menuID + "&menu=" + menuID
+	if got := call(t, h, "GET", multiExport, nil, admin, 200).Body.Bytes(); !bytes.Equal(got, encoded) {
+		t.Fatal("selecting both menus should export each menu once")
+	}
 	path := stage(encoded, admin)
 	call(t, h, "GET", path, nil, guest, 404)
 	preview := decode[service.BackupPreview](t, call(t, h, "GET", path, nil, admin, 200))

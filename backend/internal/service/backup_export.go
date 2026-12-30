@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/kyxie/mynu/internal/model"
 )
@@ -36,7 +37,7 @@ type BackupExport struct {
 	photos   []string
 }
 
-func (s *Service) PrepareBackup(userID string) (*BackupExport, error) {
+func (s *Service) PrepareBackup(userID string, menuIDs []string) (*BackupExport, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
@@ -48,7 +49,22 @@ func (s *Service) PrepareBackup(userID string) (*BackupExport, error) {
 	if err != nil {
 		return nil, err
 	}
-	var menus []backupMenu
+	if len(menuIDs) > 0 {
+		selected := make(map[string]bool, len(menuIDs))
+		for _, id := range menuIDs {
+			selected[id] = true
+		}
+		accessible = slices.DeleteFunc(accessible, func(menu model.MenuInfo) bool {
+			return !selected[menu.ID]
+		})
+		if len(accessible) != len(selected) {
+			return nil, ErrMenuNotFound
+		}
+	}
+	if len(accessible) == 0 {
+		return nil, ErrMenuNotFound
+	}
+	menus := make([]backupMenu, 0, len(accessible))
 	for _, menu := range accessible {
 		data, err := tx.Menu(menu.ID, menu.Owner)
 		if err != nil {
@@ -69,9 +85,6 @@ func (s *Service) PrepareBackup(userID string) (*BackupExport, error) {
 			}
 		}
 		menus = append(menus, backupMenu{Name: menu.Name, Menu: data})
-	}
-	if len(menus) == 0 {
-		return nil, ErrMenuNotFound
 	}
 	manifest, err := json.Marshal(backupManifest{Version: backupVersion, Menus: menus})
 	if err != nil {
