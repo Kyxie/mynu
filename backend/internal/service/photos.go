@@ -12,7 +12,10 @@ func (s *Service) photoPath(id string) string {
 }
 
 func (s *Service) writePhoto(id string, data []byte) error {
-	path := s.photoPath(id)
+	return writePhotoFile(s.photoPath(id), data)
+}
+
+func writePhotoFile(path string, data []byte) error {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
@@ -25,7 +28,9 @@ func (s *Service) writePhoto(id string, data []byte) error {
 		err = closeErr
 	}
 	if err != nil {
-		s.removePhoto(id)
+		if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			log.Print("Could not remove photo")
+		}
 	}
 	return err
 }

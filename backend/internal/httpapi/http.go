@@ -14,14 +14,15 @@ import (
 )
 
 type controller struct {
-	app    *service.Service
-	auth   *auth.Service
-	assets fs.FS
-	cover  *service.CoverGenerator
+	app     *service.Service
+	auth    *auth.Service
+	assets  fs.FS
+	cover   *service.CoverGenerator
+	backups *backupRestores
 }
 
 func Handler(app *service.Service, authentication *auth.Service, assets fs.FS, cover *service.CoverGenerator) http.Handler {
-	s := controller{app: app, auth: authentication, assets: assets, cover: cover}
+	s := controller{app: app, auth: authentication, assets: assets, cover: cover, backups: &backupRestores{jobs: make(map[string]*backupRestore)}}
 	// The scratch image has no system MIME database.
 	mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	mime.AddExtensionType(".woff", "font/woff")
@@ -62,6 +63,12 @@ func Handler(app *service.Service, authentication *auth.Service, assets fs.FS, c
 	mux.HandleFunc("PUT /api/menus/{menu}/meals/{date}/{slot}/{id}", s.authenticated(s.changeMeal(service.AddMeal)))
 	mux.HandleFunc("DELETE /api/menus/{menu}/meals/{date}/{slot}/{id}", s.authenticated(s.changeMeal(service.RemoveMeal)))
 	mux.HandleFunc("GET /api/photos/{id}", s.authenticated(s.photo))
+	mux.HandleFunc("GET /api/backups/export", s.authenticated(s.exportBackup))
+	mux.HandleFunc("PUT /api/backups/import/{id}", s.authenticated(s.uploadBackup))
+	mux.HandleFunc("GET /api/backups/import/{id}", s.authenticated(s.previewBackup))
+	mux.HandleFunc("DELETE /api/backups/import/{id}", s.authenticated(s.cancelBackup))
+	mux.HandleFunc("POST /api/backups/import/{id}/restore", s.authenticated(s.restoreBackup))
+	mux.HandleFunc("GET /api/backups/import/{id}/restore", s.authenticated(s.backupStatus))
 	mux.HandleFunc("GET /api/", http.NotFound)
 	mux.Handle("GET /", http.FileServerFS(assets))
 	protected := http.NewCrossOriginProtection().Handler(mux)
@@ -114,20 +121,24 @@ func writeError(w http.ResponseWriter, err error) {
 	}
 	var status int
 	switch appError {
-	case service.ErrInvalidName, service.ErrInvalidDish, service.ErrInvalidMeal, service.ErrInvalidEmail:
+	case service.ErrInvalidName, service.ErrInvalidDish, service.ErrInvalidMeal, service.ErrInvalidEmail, service.ErrInvalidBackup:
 		status = http.StatusBadRequest
 	case service.ErrSignInRequired:
 		status = http.StatusUnauthorized
 	case service.ErrAdminRequired, service.ErrAdminAccount, service.ErrInvitationRequired:
 		status = http.StatusForbidden
-	case service.ErrMenuNotFound, service.ErrDishNotFound, service.ErrInvalidLink, service.ErrAccountNotFound:
+	case service.ErrMenuNotFound, service.ErrDishNotFound, service.ErrInvalidLink, service.ErrAccountNotFound, service.ErrBackupNotFound:
 		status = http.StatusNotFound
-	case service.ErrDishInUse, service.ErrDifferentAccount, service.ErrAlreadyRegistered, service.ErrAlreadyMember:
+	case service.ErrDishInUse, service.ErrDifferentAccount, service.ErrAlreadyRegistered, service.ErrAlreadyMember, service.ErrBackupOffset:
 		status = http.StatusConflict
 	case service.ErrMailLimit:
 		status = http.StatusTooManyRequests
 	case service.ErrDeliveryFailed:
 		status = http.StatusBadGateway
+	case service.ErrBackupTooLarge:
+		status = http.StatusRequestEntityTooLarge
+	case service.ErrBackupPhoto:
+		status = http.StatusUnprocessableEntity
 	default:
 		http.Error(w, "unavailable", http.StatusInternalServerError)
 		return

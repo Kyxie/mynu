@@ -131,6 +131,11 @@ func (q Queries) Dish(menuID, id string) (model.Dish, error) {
 	return dish, err
 }
 
+func (q Queries) HasDishDetails(dishID string) (exists bool, err error) {
+	err = q.conn.QueryRow("SELECT EXISTS(SELECT 1 FROM dish_details WHERE dish_id = ?)", dishID).Scan(&exists)
+	return exists, err
+}
+
 func (q Queries) PhotoVisible(id, userID string) (bool, error) {
 	var visible bool
 	err := q.conn.QueryRow(`SELECT EXISTS(SELECT 1 FROM menu_photos p JOIN menus m ON m.id = p.menu_id

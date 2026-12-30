@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Bell,
   BookOpen,
@@ -6,7 +6,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  FileDown,
   Shield,
   SunMoon,
   type LucideIcon,
@@ -14,10 +13,12 @@ import {
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer'
-import { avatarUrl, type User } from '@/lib/account'
+import { avatarUrl, type MenuInfo, type User } from '@/lib/account'
 import type { WeekStart } from '@/lib/dates'
 import { languages, messages, type Locale } from '@/lib/locale'
 import { themes, type Theme } from '@/lib/preferences'
+
+const BackupRestore = lazy(() => import('./BackupRestore'))
 
 function Row({
   icon: Icon,
@@ -234,7 +235,7 @@ function Personalization({
 export function Settings({
   locale,
   dishCount,
-  menuCount,
+  menus,
   menuName,
   user,
   slide,
@@ -248,11 +249,13 @@ export function Settings({
   openPersonalization,
   manageMenu,
   openSummary,
+  imported,
+  expired,
   back,
 }: {
   locale: Locale
   dishCount: number
-  menuCount: number
+  menus: MenuInfo[]
   menuName?: string
   user: User
   subpage?: string
@@ -266,6 +269,8 @@ export function Settings({
   openPersonalization: () => void
   manageMenu: () => void
   openSummary?: () => void
+  imported: (menus: MenuInfo[]) => void
+  expired: () => void
   back: () => void
 }) {
   const t = messages[locale]
@@ -311,7 +316,7 @@ export function Settings({
             <img className="settings-avatar" src={avatarUrl(user)} width="64" height="64" alt="" />
             <span>
               <span className="settings-profile-name">{user.name}</span>
-              <span className="settings-profile-stats">{t.menuStats(menuCount, dishCount)}</span>
+              <span className="settings-profile-stats">{t.menuStats(menus.length, dishCount)}</span>
             </span>
             <ChevronRight size={18} className="settings-profile-indicator" aria-hidden />
           </button>
@@ -324,7 +329,9 @@ export function Settings({
             <Row icon={SunMoon} label={t.personalization} action={openPersonalization} />
           </div>
           <div className="settings-group">
-            <Row icon={FileDown} label={t.backupRestore} />
+            <Suspense>
+              <BackupRestore locale={locale} menus={menus} imported={imported} expired={expired} />
+            </Suspense>
           </div>
           {user.admin && (
             <div className="settings-group">

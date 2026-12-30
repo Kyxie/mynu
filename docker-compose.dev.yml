@@ -9,9 +9,10 @@ services:
       MYNU_ADMIN_EMAIL: ${MYNU_ADMIN_EMAIL:-}
       MYNU_MAIL_FROM: ${MYNU_MAIL_FROM:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
-      MYNU_IMAGE_API_BASE_URL: ${MYNU_IMAGE_API_BASE_URL:-}
-      MYNU_IMAGE_API_KEY: ${MYNU_IMAGE_API_KEY:-}
-      MYNU_IMAGE_MODEL: ${MYNU_IMAGE_MODEL:-}
+      MYNU_AI_API_PROVIDER: ${MYNU_AI_API_PROVIDER:-}
+      MYNU_AI_API_BASE_URL: ${MYNU_AI_API_BASE_URL-${MYNU_IMAGE_API_BASE_URL:-}}
+      MYNU_AI_API_KEY: ${MYNU_AI_API_KEY-${MYNU_IMAGE_API_KEY:-}}
+      MYNU_AI_API_MODEL: ${MYNU_AI_API_MODEL-${MYNU_IMAGE_MODEL:-}}
     volumes:
       - ./backend:/app
       - ./frontend/public/plates:/app/static/plates:ro

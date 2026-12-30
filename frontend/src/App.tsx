@@ -212,6 +212,7 @@ function Workspace({
   updateMenu,
   removeMenu,
   createMenu,
+  importMenus,
   joinMenu,
   updateUser,
   signOut,
@@ -224,6 +225,7 @@ function Workspace({
   updateMenu: (menu: MenuInfo) => void
   removeMenu: (id: string) => void
   createMenu: (menu: MenuInfo) => void
+  importMenus: (menus: MenuInfo[]) => void
   joinMenu: (id: string) => Promise<void>
   updateUser: (user: User) => void
   signOut: () => Promise<void>
@@ -730,7 +732,7 @@ function Workspace({
         key={settings}
         locale={locale}
         dishCount={menu.dishes.length}
-        menuCount={menus.length}
+        menus={menus}
         menuName={active?.name || (active ? t.myMenu : undefined)}
         user={user}
         openAccount={() => openSettings('#settings/account')}
@@ -772,6 +774,8 @@ function Workspace({
         openPersonalization={() => openSettings('#settings/personalization')}
         manageMenu={() => openSettings('#settings/manage')}
         openSummary={canViewSummary ? () => openSettings('#settings/summary') : undefined}
+        imported={importMenus}
+        expired={expired}
         back={backFromSettings}
       >
         {settings === '#settings/account' && (
@@ -1247,6 +1251,10 @@ export function App() {
         if (!active) resetLocation()
         updateMenus((menus) => [...menus, menu])
         setActiveId(menu.id)
+      }}
+      importMenus={(imported) => {
+        if (!active) resetLocation()
+        updateMenus((menus) => [...menus, ...imported])
       }}
       joinMenu={async (id) => {
         await request('invitations/' + id + '/accept', 'POST')

@@ -21,7 +21,7 @@ type Store struct {
 }
 
 func Open(dataDir, photoDir string, config Config) (*Store, error) {
-	cover, err := service.NewCoverGenerator(config.ImageAPIBaseURL, config.ImageAPIKey, config.ImageModel)
+	cover, err := service.NewCoverGenerator(config.ImageProvider, config.ImageAPIBaseURL, config.ImageAPIKey, config.ImageModel)
 	if err != nil {
 		return nil, err
 	}

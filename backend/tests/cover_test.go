@@ -76,7 +76,7 @@ func TestCoverGenerationWithAndWithoutReferences(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"b64_json": payload}}})
 	}))
 	defer provider.Close()
-	generator, err := service.NewCoverGenerator(provider.URL+"/v1", "test-key", "test-model")
+	generator, err := service.NewCoverGenerator("", provider.URL+"/v1", "test-key", "test-model")
 	if err != nil {
 		t.Fatal(err)
 	}

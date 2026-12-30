@@ -12,6 +12,7 @@ import (
 
 type Service struct {
 	mu       sync.Mutex
+	uploadMu sync.Mutex
 	db       *db.DB
 	photoDir string
 	origin   string
@@ -46,6 +47,11 @@ const (
 	ErrAlreadyMember      Error = "already-member"
 	ErrMailLimit          Error = "try-later"
 	ErrDeliveryFailed     Error = "delivery-failed"
+	ErrInvalidBackup      Error = "invalid-backup"
+	ErrBackupTooLarge     Error = "backup-too-large"
+	ErrBackupNotFound     Error = "backup-not-found"
+	ErrBackupOffset       Error = "backup-offset"
+	ErrBackupPhoto        Error = "backup-photo-missing"
 )
 
 func newID() string { return auth.NewToken(16) }

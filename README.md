@@ -26,15 +26,23 @@ Open a dish and choose a day and meal slot to add it to the calendar. Future ent
 
 **Settings → Summary** shows the active menu's monthly meal activity and the current year's monthly totals. Each occupied meal slot counts as one meal, and each day with a meal counts as one day logged. Select a bar to open its month. The new-dish totals use saved creation dates, which are available for dishes added after the summary feature was introduced.
 
+## Backup and restore
+
+Open **Settings → Backup and restore** and select **Export** to download one ZIP with all the menus you own or have joined. The ZIP includes the dishes and JPEGs you can view. For menus you own, it also includes the meal calendar, meal photos, and original photos used to generate covers. Import a Mynu ZIP to preview its contents and create new private menus. Each archive can be up to 1 GiB.
+
+Portable backups are created and restored by Mynu using local files. For disaster recovery, configure a separate Swarm Restic target to keep an encrypted copy of SQLite and the photo directory in R2. Capture the database and referenced photos at the same point. Exclude the temporary `.backup-uploads`, `.export-*`, and `.restore-*` directories below the photo directory.
+
 ## AI dish covers
 
-Set the following variables in `.env` for an OpenAI-compatible Images API. Leave all three empty to keep generation disabled.
+For local development or standalone Compose, set the following variables in `.env`. Leave all three unset to keep generation disabled.
 
-| Variable                  | Value                                                                          |
-| ------------------------- | ------------------------------------------------------------------------------ |
-| `MYNU_IMAGE_API_BASE_URL` | The provider's HTTPS API base URL, including its version prefix when required. |
-| `MYNU_IMAGE_API_KEY`      | The server-side API key.                                                       |
-| `MYNU_IMAGE_MODEL`        | The provider's image model identifier.                                         |
+| Variable               | Value                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `MYNU_AI_API_PROVIDER` | `openai`. Mynu selects the provider endpoint.                                                           |
+| `MYNU_AI_API_MODEL`    | An OpenAI Images API model that supports both generation and editing, such as `gpt-image-2.6-sunburst`. |
+| `MYNU_AI_API_KEY`      | The server-side API key. `MYNU_AI_API_KEY_FILE` can supply it from a mounted secret.                    |
+
+Existing OpenAI-compatible deployments can keep their custom base URL with the provider unset. The previous `MYNU_IMAGE_API_BASE_URL`, `MYNU_IMAGE_MODEL`, and `MYNU_IMAGE_API_KEY` names are accepted when the corresponding new variables are unset.
 
 Generate a cover from the dish editor and accept the preview before saving. With a dish photo, the server sends that original photo and the selected plate as references to `POST /images/edits`. Without a dish photo, it sends a text prompt to `POST /images/generations`. Both prompts include the name, tags, ingredients, text notes, shape, plate description, and Mynu's drawing style. The provider must return the generated image as `data[0].b64_json`. Set a reverse proxy response timeout of at least 125 seconds for `POST /api/menus/{menu}/dish-cover` if the proxy imposes a timeout.
 
@@ -76,3 +84,9 @@ Open the HTTPS origin and use Add to Home Screen on iOS or Install in a supporti
 On phones, adding a cover or meal photo offers the camera and photo library. **Take a photo** opens a live view of the rear camera after the browser grants permission. The camera sheet can switch between front and rear cameras and turn on the continuous camera light when supported. Photos use the square framing of the circular viewfinder. If camera access is unavailable, choose an image from the library. On desktop, adding photos opens the file picker directly. The browser converts photos to JPEG with a maximum long edge of 1600 pixels.
 
 A menu dish can appear in multiple meals. Remove its meal entries before deleting it. Dates follow the device's local calendar.
+
+### Portainer configuration
+
+Place `MYNU_ORIGIN`, `MYNU_ADMIN_EMAIL`, `MYNU_MAIL_FROM`, and the optional `MYNU_AI_API_PROVIDER` and `MYNU_AI_API_MODEL` in the stack environment. Create the external secret `mynu_resend_api_key`, mount it as `resend_api_key`, and set `RESEND_API_KEY_FILE` to `/run/secrets/resend_api_key`. For AI covers, create `MYNU_AI_API_KEY`, mount it as `ai_api_key`, and set `MYNU_AI_API_KEY_FILE` to `/run/secrets/ai_api_key`. The application reads the mounted files directly.
+
+Bind `/home/kyxie/data/mynu` to `/data` for SQLite and `/home/kyxie/data/mynu/photos` to `/photos` for JPEGs.

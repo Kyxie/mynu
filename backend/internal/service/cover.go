@@ -30,15 +30,27 @@ type CoverGenerator struct {
 	client  *http.Client
 }
 
-func NewCoverGenerator(baseURL, key, model string) (*CoverGenerator, error) {
-	if baseURL == "" && key == "" && model == "" {
-		return nil, nil
+func NewCoverGenerator(provider, baseURL, key, model string) (*CoverGenerator, error) {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "openai":
+		baseURL = "https://api.openai.com/v1"
+	case "":
+		if baseURL == "" && key == "" && model == "" {
+			return nil, nil
+		}
+		if baseURL == "" {
+			return nil, errors.New("set MYNU_AI_API_PROVIDER for AI covers")
+		}
+	default:
+		return nil, errors.New("MYNU_AI_API_PROVIDER must be openai for AI covers")
+	}
+	if key == "" || model == "" {
+		return nil, errors.New("set MYNU_AI_API_MODEL and either MYNU_AI_API_KEY or MYNU_AI_API_KEY_FILE for AI covers")
 	}
 	u, err := url.Parse(baseURL)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" ||
-		(u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))) ||
-		key == "" || model == "" {
-		return nil, errors.New("set MYNU_IMAGE_API_BASE_URL, MYNU_IMAGE_API_KEY, and MYNU_IMAGE_MODEL together")
+		(u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))) {
+		return nil, errors.New("invalid image API base URL")
 	}
 	return &CoverGenerator{
 		baseURL: strings.TrimRight(baseURL, "/"), key: key, model: model,

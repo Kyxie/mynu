@@ -10,13 +10,13 @@ export class RequestError extends Error {
 async function send(
   path: string,
   method = 'GET',
-  body?: FormData | Record<string, string>,
+  body?: FormData | Blob | Record<string, string>,
   signal?: AbortSignal,
 ): Promise<Response> {
-  const json = body && !(body instanceof FormData)
+  const json = body && !(body instanceof FormData) && !(body instanceof Blob)
   const result = await fetch('/api/' + path, {
     method,
-    body: json ? JSON.stringify(body) : (body as FormData | undefined),
+    body: json ? JSON.stringify(body) : (body as FormData | Blob | undefined),
     headers: json ? { 'Content-Type': 'application/json' } : undefined,
     signal,
   })
@@ -27,7 +27,7 @@ async function send(
 export async function request<T = void>(
   path: string,
   method = 'GET',
-  body?: FormData | Record<string, string>,
+  body?: FormData | Blob | Record<string, string>,
   signal?: AbortSignal,
 ): Promise<T> {
   const result = await send(path, method, body, signal)
@@ -36,4 +36,14 @@ export async function request<T = void>(
 
 export async function requestImage(path: string, form: FormData, signal: AbortSignal) {
   return (await send(path, 'POST', form, signal)).blob()
+}
+
+export async function requestDownload(path: string, signal: AbortSignal) {
+  await send(path, 'HEAD', undefined, signal)
+  const link = document.createElement('a')
+  link.href = '/api/' + path
+  link.download = ''
+  document.body.append(link)
+  link.click()
+  link.remove()
 }

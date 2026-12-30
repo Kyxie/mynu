@@ -2,6 +2,7 @@ package mynu
 
 import (
 	"errors"
+	"fmt"
 	"net/mail"
 	"net/url"
 	"os"
@@ -15,6 +16,7 @@ type Config struct {
 	Origin          string
 	Secure          bool
 	SendMail        auth.Mailer
+	ImageProvider   string
 	ImageAPIBaseURL string
 	ImageAPIKey     string
 	ImageModel      string
@@ -33,13 +35,40 @@ func ReadConfig() (Config, error) {
 		return c, errors.New("MYNU_ADMIN_EMAIL and an HTTPS MYNU_ORIGIN are required")
 	}
 
-	key, from := os.Getenv("RESEND_API_KEY"), os.Getenv("MYNU_MAIL_FROM")
+	key, err := configSecret("RESEND_API_KEY", os.Getenv("RESEND_API_KEY"))
+	if err != nil {
+		return c, err
+	}
+	from := os.Getenv("MYNU_MAIL_FROM")
 	if _, err := mail.ParseAddress(from); key == "" || err != nil {
 		return c, errors.New("RESEND_API_KEY and MYNU_MAIL_FROM are required")
 	}
 	c.SendMail = auth.ResendMailer("https://api.resend.com/emails", key, from)
-	c.ImageAPIBaseURL = strings.TrimSpace(os.Getenv("MYNU_IMAGE_API_BASE_URL"))
-	c.ImageAPIKey = strings.TrimSpace(os.Getenv("MYNU_IMAGE_API_KEY"))
-	c.ImageModel = strings.TrimSpace(os.Getenv("MYNU_IMAGE_MODEL"))
-	return c, nil
+	c.ImageProvider = strings.TrimSpace(os.Getenv("MYNU_AI_API_PROVIDER"))
+	c.ImageAPIBaseURL = configValue("MYNU_AI_API_BASE_URL", "MYNU_IMAGE_API_BASE_URL")
+	c.ImageModel = configValue("MYNU_AI_API_MODEL", "MYNU_IMAGE_MODEL")
+	c.ImageAPIKey, err = configSecret("MYNU_AI_API_KEY", configValue("MYNU_AI_API_KEY", "MYNU_IMAGE_API_KEY"))
+	return c, err
+}
+
+func configValue(name, legacy string) string {
+	value, set := os.LookupEnv(name)
+	if !set {
+		value = os.Getenv(legacy)
+	}
+	return strings.TrimSpace(value)
+}
+
+func configSecret(name, value string) (string, error) {
+	fileVar := name + "_FILE"
+	path := os.Getenv(fileVar)
+	if path == "" {
+		return strings.TrimSpace(value), nil
+	}
+	data, err := os.ReadFile(path)
+	secret := strings.TrimSpace(string(data))
+	if err != nil || secret == "" {
+		return "", fmt.Errorf("%s must point to a readable, nonempty secret file", fileVar)
+	}
+	return secret, nil
 }
